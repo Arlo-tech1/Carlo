@@ -1,3 +1,4 @@
+import { GradePanel } from './Grade.tsx'
 import { Tempo } from './Tempo.tsx'
 import { KeyGraph } from './KeyGraph.tsx'
 import { positionClip } from './timeline.ts'
@@ -159,6 +160,9 @@ export function Layers({
           }}
         />
         {c.locked && <small>Locked · Use the padlock on the timeline to unlock.</small>}
+        {c.kind !== 'audio' && c.kind !== 'text' && (
+          <GradePanel key={c.id} clip={c} update={update} error={error} />
+        )}
         {audio && (
           <Tempo key={c.id + c.speed} plan={p} edit={edit} error={error} clip={c} select={select} />
         )}

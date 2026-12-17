@@ -1,3 +1,4 @@
+import { gradeSchema } from './color.ts'
 import { z } from 'zod'
 
 const index = z.int().min(0).max(2147483647)
@@ -69,6 +70,7 @@ const media = z
     hidden: z.boolean().default(false),
     fadeIn: index.default(0),
     fadeOut: index.default(0),
+    grade: gradeSchema.optional(),
     brightness: z.number().min(0).max(3).default(1),
     contrast: z.number().min(0).max(3).default(1),
     saturation: z.number().min(0).max(3).default(1),

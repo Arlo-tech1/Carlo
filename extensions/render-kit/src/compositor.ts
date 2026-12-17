@@ -1,3 +1,4 @@
+import { applyGrade } from './color.ts'
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
 import { draw, drawCue } from './graphics.ts'
 import type { Canvas } from '@napi-rs/canvas'
@@ -8,7 +9,10 @@ import { base, byteReader, ffmpeg, input, processFor } from './media.ts'
 import type { Asset, Assets } from './media.ts'
 
 for (const weight of [500, 700, 900]) {
-  const location = new URL('../node_modules/@fontsource/inter/files/inter-latin-' + weight + '-normal.woff2', import.meta.url)
+  const location = new URL(
+    '../node_modules/@fontsource/inter/files/inter-latin-' + weight + '-normal.woff2',
+    import.meta.url,
+  )
   if (!GlobalFonts.registerFromPath(fileURLToPath(location), 'ArloInter' + weight))
     throw Error('Missing bundled Inter font')
 }
@@ -65,6 +69,7 @@ function decoder(l: Layer, a: Asset, p: Plan, o: Range, signal: AbortSignal) {
       await job.check()
       throw Error('Source ended early at frame ' + (l.at + number) + ' · ' + c.src)
     }
+    if (c.grade) applyGrade(pixels.data, c.grade)
     ctx.putImageData(pixels, 0, 0)
     if (++number === count) {
       job.proc.stdout.resume()

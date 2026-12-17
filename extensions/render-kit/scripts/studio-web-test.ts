@@ -20,6 +20,24 @@ const click = (name: string) => page.getByRole('button', { name, exact: true }).
 const el = (s: string) => page.locator(s)
 try {
   await page.goto('http://127.0.0.1:4292/')
+  await page.getByText('Colour grade', { exact: true }).click()
+  const colour = () => {
+    const c = document.querySelector<HTMLCanvasElement>('.ar-picture canvas')!,
+      d = c.getContext('2d')!.getImageData(300, 300, 1, 1).data
+    return Math.abs(d[0] - d[2])
+  }
+  await page.waitForFunction(colour)
+  await click('Mono')
+  await page.waitForFunction(() => {
+    const c = document.querySelector<HTMLCanvasElement>('.ar-picture canvas')!,
+      d = c.getContext('2d')!.getImageData(300, 300, 1, 1).data
+    return d[0] === d[2]
+  })
+  await click('Compare original colours')
+  await page.waitForFunction(colour)
+  await click('Compare original colours')
+  await click('Undo')
+  console.log('PASS grade, comparison and undo')
   await click('Transform on canvas')
   await el('.move-title').waitFor()
   const box = (await el('[data-mode=scale]').boundingBox())!

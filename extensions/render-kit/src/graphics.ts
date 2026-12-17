@@ -132,7 +132,7 @@ export function draw(
   ctx: Context,
   l: Layer,
   p: Plan,
-  source?: Canvas | HTMLVideoElement | HTMLImageElement,
+  source?: Canvas | HTMLCanvasElement | HTMLVideoElement | HTMLImageElement,
 ) {
   const c = l.clip
   if (l.opacity <= 0 || l.transition === 0) return

@@ -8,6 +8,7 @@ import {
   StepForward,
   Maximize,
   Move,
+  Columns2,
   Volume2,
   VolumeX,
   RefreshCw,
@@ -54,6 +55,13 @@ export function Monitor({
   const [failure, fail] = useState('')
   const area = useRef<HTMLDivElement>(null)
   const count = duration(p)
+  const [before, compare] = useState(false)
+  useEffect(() => {
+    if (director) {
+      director.before = before
+      director.onDraw()
+    }
+  }, [before, director])
   const [transform, setTransform] = useState(false)
   const title =
     director &&
@@ -137,6 +145,11 @@ export function Monitor({
             </button>
           )}
           {director && (
+            <IconButton active={before} label="Compare original colours" click={() => compare(!before)}>
+              <Columns2 />
+            </IconButton>
+          )}
+          {director && (
             <IconButton
               label="Transform on canvas"
               active={transform}
@@ -211,6 +224,7 @@ export function Monitor({
               <p>{busy ? 'Preparing your preview…' : 'Build a preview to review playback.'}</p>
             </div>
           )}
+          {before && <strong className="original-label">Original colours</strong>}
           {failure && <span role="alert">{failure}</span>}
         </div>
         <div className="ar-transport">

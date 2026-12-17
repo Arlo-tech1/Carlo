@@ -1,3 +1,4 @@
+import { applyGrade } from '../src/color.ts'
 import { evaluator, seconds, clamp, range } from '../src/plan.ts'
 import type { Plan, Layer, Settings } from '../src/plan.ts'
 import { draw, drawCue } from '../src/graphics.ts'
@@ -6,6 +7,46 @@ import { address } from './browserStorage.ts'
 type Source = HTMLVideoElement | HTMLImageElement | HTMLAudioElement
 type Entry = { src: string; media: Source; gain?: GainNode; pan?: StereoPannerNode }
 export class Director {
+  before = false
+  private graded = new WeakMap<
+    Source,
+    { canvas: HTMLCanvasElement; grade: Layer['clip']['grade']; time: number }
+  >()
+  private grade(src: HTMLVideoElement | HTMLImageElement, l: Layer, canvas: HTMLCanvasElement) {
+    const g = l.clip.grade
+    if (!g || g.intensity === 0) return src
+    const video = src instanceof HTMLVideoElement
+    const sw = video ? src.videoWidth : src.naturalWidth,
+      sh = video ? src.videoHeight : src.naturalHeight
+    if (!sw || !sh || (video && src.readyState < 2)) return src
+    const factor = Math.min(1, Math.max(canvas.width / sw, canvas.height / sh) * Math.max(1, l.scale))
+    const w = Math.max(1, Math.round(sw * factor)),
+      h = Math.max(1, Math.round(sh * factor))
+    const time = video ? src.currentTime : 0
+    const prev = this.graded.get(src)
+    if (
+      prev &&
+      prev.grade === g &&
+      prev.time === time &&
+      prev.canvas.width === w &&
+      prev.canvas.height === h &&
+      !video
+    )
+      return prev.canvas
+    const dest = prev?.canvas ?? document.createElement('canvas')
+    if (dest.width !== w || dest.height !== h) {
+      dest.width = w
+      dest.height = h
+    }
+    const ctx = dest.getContext('2d', { willReadFrequently: true })!
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(src, 0, 0, w, h)
+    const image = ctx.getImageData(0, 0, w, h)
+    applyGrade(image.data, g)
+    ctx.putImageData(image, 0, 0)
+    this.graded.set(src, { canvas: dest, grade: g, time })
+    return dest
+  }
   private ctx?: AudioContext
   private master?: GainNode
   private route?: MediaStreamAudioDestinationNode
@@ -186,7 +227,11 @@ export class Director {
         l.rotation = position.rotation
       }
       const src = this.sync(l, p, seen)
-      if (!l.clip.hidden && l.clip.kind !== 'audio') draw(ctx, l, p, src)
+      if (!l.clip.hidden && l.clip.kind !== 'audio') {
+        if (this.before && canvas === this.canvas) {
+          draw(ctx, { ...l, clip: { ...l.clip, brightness: 1, contrast: 1, saturation: 1 } }, p, src)
+        } else draw(ctx, l, p, src ? this.grade(src, l, canvas) : undefined)
+      }
     }
     drawCue(ctx, p, cue)
     ctx.restore()

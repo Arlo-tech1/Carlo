@@ -870,6 +870,7 @@ export function Panel({
               <Layers {...props} selected={selected} select={(id) => pick(id)} />
             ) : (
               <Captions
+                selected={selected}
                 focusCue={focusCue?.typing ? focusCue : undefined}
                 {...props}
                 name={clean(name)}

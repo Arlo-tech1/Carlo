@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 export default defineConfig(({ mode }) => ({
+  worker: { format: 'es' },
   base: './',
   esbuild: { jsx: 'automatic' },
   publicDir: false,

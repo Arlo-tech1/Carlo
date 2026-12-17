@@ -1,3 +1,5 @@
+import { browserBuild } from './browserStorage.ts'
+import { Transcribe } from './Transcribe.tsx'
 import { splitCue } from './timeline.ts'
 import { useRef, useEffect, useState } from 'react'
 import { Plus, Scissors, Trash2, Upload, Merge } from 'lucide-react'
@@ -14,6 +16,7 @@ export type Inspector = {
   error: (e: string) => void
 }
 export function Captions({
+  selected,
   focusCue,
   plan: p,
   edit,
@@ -23,7 +26,13 @@ export function Captions({
   from,
   to,
   name,
-}: Inspector & { focusCue?: { index: number }; from: number; to: number; name: string }) {
+}: Inspector & {
+  selected: string
+  focusCue?: { index: number }
+  from: number
+  to: number
+  name: string
+}) {
   const cues = p.captions,
     length = duration(p)
   const file = useRef<HTMLInputElement>(null)
@@ -64,7 +73,26 @@ export function Captions({
   return (
     <>
       <section>
+        {browserBuild && (
+          <Transcribe selected={selected} plan={p} edit={edit} error={error} seek={seek} />
+        )}
         <Switch label="Burn in captions" on={p.burn} set={(burn) => edit({ burn })} />
+        <div className="ar-row">
+          <Switch
+            label="Highlight spoken words"
+            on={!!p.highlight}
+            set={(highlight) => edit({ highlight })}
+          />
+          {p.highlight && (
+            <input
+              type="color"
+              aria-label="Word colour"
+              value={p.accent ?? '#ffd95a'}
+              onChange={(e) => edit({ accent: e.target.value })}
+            />
+          )}
+        </div>
+        {p.highlight && <small>Transcribed words use speech timing. Other lines use even spacing.</small>}
         <div className="ar-row">
           <Select
             label="Style"
@@ -167,6 +195,7 @@ export function Captions({
                       captions: cues.toSpliced(i, 2, {
                         ...cue,
                         text: cue.text + ' ' + cues[i + 1].text,
+                        beats: undefined,
                         end: cues[i + 1].end,
                       }),
                     })

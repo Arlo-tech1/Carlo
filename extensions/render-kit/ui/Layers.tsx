@@ -1,3 +1,4 @@
+import { TypeTools } from './TypeTools.tsx'
 import { GradePanel } from './Grade.tsx'
 import { Tempo } from './Tempo.tsx'
 import { KeyGraph } from './KeyGraph.tsx'
@@ -168,6 +169,7 @@ export function Layers({
         )}
         {c.kind === 'text' && (
           <>
+            <TypeTools key={c.id} c={c} update={update} error={error} />
             <textarea
               aria-label="Title text"
               value={c.text}

@@ -120,7 +120,7 @@ export async function backup(plan: Plan) {
   const p = parsePlan(plan)
   const files: Blob[] = []
   const manifest = []
-  for (const src of new Set(p.clips.map((c) => c.src))) {
+  for (const src of new Set(p.clips.flatMap((c) => [c.src, c.fontFile]))) {
     if (!src || fixtures.has(src)) continue
     const file = await store<Blob>('asset/' + src)
     if (!file) throw Error('Missing media. Keep your original files.')
@@ -148,7 +148,9 @@ export async function restore(file: File) {
   const data = JSON.parse(await file.slice(4, offset).text())
   if (data?.format !== 'arlo-project/1' || !Array.isArray(data.manifest)) throw invalid
   const p = parsePlan(data.plan)
-  const required = new Set(p.clips.map((c) => c.src).filter((s) => s && !fixtures.has(s)))
+  const required = new Set(
+    p.clips.flatMap((c) => [c.src, c.fontFile]).filter((s) => s && !fixtures.has(s)),
+  )
   const assets = new Map<string, Blob>()
   const names = new Map<string, string>()
   for (const { src, size, type } of data.manifest) {
@@ -167,7 +169,13 @@ export async function restore(file: File) {
     offset += size
   }
   if (offset !== file.size || required.size) throw invalid
-  for (const c of p.clips) if (c.src) c.src = names.get(c.src) ?? c.src
+  for (const c of p.clips) {
+    if (c.src) c.src = names.get(c.src) ?? c.src
+    if (c.fontFile) {
+      c.fontFile = names.get(c.fontFile) ?? c.fontFile
+      c.font = 'Arlo' + c.fontFile.replace(/[^a-zA-Z0-9]/g, '')
+    }
+  }
   p.name = p.name.slice(0, 185) + ' (restored)'
   const id = crypto.randomUUID()
   const db = await database()
@@ -180,4 +188,37 @@ export async function restore(file: File) {
     s.add(p, 'plan/' + id)
   })
   return { id, plan: p }
+}
+const loaded = new Map<string, Promise<void>>()
+export async function loadFont(c: { fontFile?: string; font?: string }) {
+  if (!c.fontFile || !c.font) return
+  const src = c.fontFile
+  const existing = loaded.get(src)
+  if (existing) return existing
+  const family = c.font
+  const request = (async () => {
+    const url = await address(src)
+    const face = new FontFace(family, 'url(' + url + ')', { weight: '900' })
+    await face.load()
+    document.fonts.add(face)
+  })()
+  loaded.set(src, request)
+  try {
+    await request
+  } catch (e) {
+    loaded.delete(src)
+    throw e
+  }
+}
+export async function storeFont(f: File) {
+  if (f.size > 8 * 1024 * 1024 || !/[.](otf|ttf|woff2?)$/i.test(f.name)) throw Error('Unsupported font')
+  const fontFile = 'font-' + crypto.randomUUID() + '.' + f.name.split('.').at(-1)
+  const font = 'Arlo' + crypto.randomUUID().replaceAll('-', '')
+  const fontLabel = f.name.slice(0, 140)
+  const face = new FontFace(font, await f.arrayBuffer(), { weight: '900' })
+  await face.load()
+  await store('asset/' + fontFile, f)
+  document.fonts.add(face)
+  loaded.set(fontFile, Promise.resolve())
+  return { font, fontFile, fontLabel }
 }

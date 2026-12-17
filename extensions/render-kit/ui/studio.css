@@ -286,3 +286,49 @@
 .grade input[hidden] {
   display: none;
 }
+.arlo .ar-row input[hidden] {
+  display: none;
+}
+.library .type-preview:is(.pop, .fade, .slide, .tracking, .rise, .typewriter):is(:hover, :focus) strong {
+  animation: kinetic 0.85s ease-in-out infinite alternate;
+}
+.library .type-preview.slide:is(:hover, :focus) strong {
+  animation-name: travel;
+}
+.library .type-preview.fade:is(:hover, :focus) strong {
+  animation-name: preview-fade;
+}
+.library .type-preview.rise:is(:hover, :focus) strong {
+  animation-name: ascend;
+}
+.library .type-preview.typewriter:is(:hover, :focus) strong {
+  animation: preview-wipe 1.6s steps(2) infinite;
+}
+@keyframes kinetic {
+  from {
+    opacity: 0.1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+@keyframes travel {
+  from {
+    transform: translateX(-30px);
+  }
+  to {
+    transform: translateX(10px);
+  }
+}
+@keyframes ascend {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

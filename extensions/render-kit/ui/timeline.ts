@@ -85,8 +85,8 @@ export function splitCue(cue: Cue, frame: number) {
     words.length - 1,
   )
   return [
-    { ...cue, end: frame, text: words.slice(0, at).join(' ') },
-    { ...cue, start: frame, text: words.slice(at).join(' ') },
+    { ...cue, beats: undefined, end: frame, text: words.slice(0, at).join(' ') },
+    { ...cue, beats: undefined, start: frame, text: words.slice(at).join(' ') },
   ]
 }
 

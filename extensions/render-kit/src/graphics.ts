@@ -36,12 +36,15 @@ function type(
   maxWidth: number,
   box = false,
   captionHeight = 0,
+  font = 'Inter',
+  active = -1,
+  accent = '#ffd95a',
 ) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.font =
     'canvas' in ctx && typeof document !== 'undefined'
-      ? weight + ' ' + size + 'px Inter, sans-serif'
+      ? weight + ' ' + size + 'px ' + font + ', sans-serif'
       : size + 'px ArloInter' + weight + ', sans-serif'
   const lines = wrap(ctx, text, maxWidth)
   const leading = size * 1.24
@@ -63,7 +66,20 @@ function type(
   ctx.shadowColor = '#000000b0'
   ctx.shadowOffsetY = size * 0.045
   ctx.shadowBlur = size * 0.12
-  lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * leading, maxWidth))
+  let index = 0
+  lines.forEach((line, i) => {
+    const y = (i - (lines.length - 1) / 2) * leading
+    if (active < 0) {
+      ctx.fillText(line, 0, y, maxWidth)
+      return
+    }
+    ctx.textAlign = 'left'
+    const left = -ctx.measureText(line).width / 2
+    for (const match of line.matchAll(/\S+/g)) {
+      ctx.fillStyle = index++ === active ? accent : fill
+      ctx.fillText(match[0], left + ctx.measureText(line.slice(0, match.index)).width, y)
+    }
+  })
 }
 function title(ctx: Context, l: Layer, p: Plan) {
   const c = l.clip,
@@ -88,7 +104,7 @@ function title(ctx: Context, l: Layer, p: Plan) {
         l.opacity * t * (c.transition === 'dissolve' || c.transition === 'zoom' ? l.transition : 1)
   }
   ctx.letterSpacing = spacing + 'px'
-  type(ctx, text, c.size, 900, c.color, p.width * 0.92)
+  type(ctx, text, c.size, 900, c.color, p.width * 0.92, false, 0, c.font)
 }
 function entrance(ctx: Context, l: Layer, w: number, h: number) {
   const t = l.transition
@@ -157,7 +173,17 @@ export function draw(
   }
   ctx.restore()
 }
-export function drawCue(ctx: Context, p: Plan, cue?: Cue) {
+export function wordIndex(cue: Cue, n: number) {
+  const words = cue.text.trim().split(/\s+/).length
+  const pos = (n - cue.start) / Math.max(1, cue.end - cue.start)
+  if (cue.beats?.length === words)
+    return Math.max(
+      0,
+      cue.beats.findLastIndex((v) => v <= pos),
+    )
+  return Math.max(0, Math.min(words - 1, Math.floor(words * pos)))
+}
+export function drawCue(ctx: Context, p: Plan, cue?: Cue, n = 0) {
   if (cue) {
     const bold = p.captionStyle === 'bold'
     ctx.translate(p.width / 2, p.height * 0.915)
@@ -171,6 +197,9 @@ export function drawCue(ctx: Context, p: Plan, cue?: Cue) {
       p.width * 0.84,
       p.captionStyle === 'boxed',
       p.height * 0.34,
+      'Inter',
+      p.highlight ? wordIndex(cue, n) : -1,
+      p.accent,
     )
   }
 }

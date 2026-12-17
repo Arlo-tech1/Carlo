@@ -2,7 +2,7 @@ import { applyGrade } from '../src/color.ts'
 import { evaluator, seconds, clamp, range } from '../src/plan.ts'
 import type { Plan, Layer, Settings } from '../src/plan.ts'
 import { draw, drawCue } from '../src/graphics.ts'
-import { address } from './browserStorage.ts'
+import { address, loadFont } from './browserStorage.ts'
 
 type Source = HTMLVideoElement | HTMLImageElement | HTMLAudioElement
 type Entry = { src: string; media: Source; gain?: GainNode; pan?: StereoPannerNode }
@@ -97,6 +97,7 @@ export class Director {
     }
     try {
       await Promise.all([
+        ...p.clips.map(loadFont),
         document.fonts.load('900 50px Inter'),
         document.fonts.load('700 50px Inter'),
         ...p.clips.map(async (c) => {
@@ -233,7 +234,7 @@ export class Director {
         } else draw(ctx, l, p, src ? this.grade(src, l, canvas) : undefined)
       }
     }
-    drawCue(ctx, p, cue)
+    drawCue(ctx, p, cue, n)
     ctx.restore()
     for (const m of this.live) if (!seen.has(m)) m.pause()
     this.live = this.active ? seen : new Set()

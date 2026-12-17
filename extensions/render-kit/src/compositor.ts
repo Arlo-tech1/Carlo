@@ -111,7 +111,7 @@ export async function paint(
       ctx.fillStyle = p.background
       ctx.fillRect(0, 0, p.width, p.height)
       visible.forEach((l, i) => draw(ctx, l, p, sources[i]))
-      drawCue(ctx, p, cue)
+      drawCue(ctx, p, cue, n)
       ctx.restore()
       await accept(canvas, n)
     }

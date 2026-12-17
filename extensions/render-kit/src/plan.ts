@@ -74,6 +74,13 @@ const media = z
     brightness: z.number().min(0).max(3).default(1),
     contrast: z.number().min(0).max(3).default(1),
     saturation: z.number().min(0).max(3).default(1),
+    fontFile: file.optional(),
+    fontLabel: z.string().max(140).optional(),
+    font: z
+      .string()
+      .max(100)
+      .regex(/^[A-Za-z0-9 _-]+$/)
+      .optional(),
     color: color.default('#ffffff'),
     size: z.number().min(1).max(2000).default(86),
     tracking: z.number().min(-50).max(200).default(0),
@@ -112,10 +119,19 @@ export const planSchema = z
     background: color.default('#101014'),
     clips: z.array(media).min(1).max(50000),
     captions: z
-      .array(z.strictObject({ start: index, end: index, text: z.string().trim().min(1).max(4000) }))
+      .array(
+        z.strictObject({
+          start: index,
+          end: index,
+          text: z.string().trim().min(1).max(4000),
+          beats: z.array(ratio).max(4000).optional(),
+        }),
+      )
       .max(100000)
       .default([]),
     captionStyle: z.enum(['cinema', 'boxed', 'bold', 'gold']).default('cinema'),
+    highlight: z.boolean().optional(),
+    accent: color.optional(),
     captionSize: z.number().min(4).max(600).optional(),
     burn: z.boolean().default(true),
     master: z.number().min(0).max(2).default(1),

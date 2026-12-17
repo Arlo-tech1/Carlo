@@ -98,10 +98,17 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
   const aspect = ((director.aspect(c.id) || plan.width / plan.height) * plan.height) / plan.width
   const factor = c.fit === 'cover' ? Math.max(1, 1 / aspect) : Math.min(1, 1 / aspect)
   const width =
-    c.kind === 'text'
-      ? (Math.max(...lines.map((l) => l.length)) * (c.size * 0.74 + c.tracking) + 20) / plan.width
-      : aspect * factor
-  const height = c.kind === 'text' ? (lines.length * c.size * 1.38) / plan.height : factor
+    c.kind === 'shape'
+      ? c.w! / plan.width
+      : c.kind === 'text'
+        ? (Math.max(...lines.map((l) => l.length)) * (c.size * 0.74 + c.tracking) + 20) / plan.width
+        : aspect * factor
+  const height =
+    c.kind === 'shape'
+      ? c.h! / plan.height
+      : c.kind === 'text'
+        ? (lines.length * c.size * 1.38) / plan.height
+        : factor
   const progress = selection.intro
   const rise = c.animation === 'rise' ? ((1 - progress) ** 3 * c.size * scale) / plan.height : 0
   const slide = c.animation === 'slide' ? (1 - progress) ** 3 * 0.25 * scale : 0

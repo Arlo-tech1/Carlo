@@ -70,7 +70,7 @@ export function Monitor({
     p.clips.find(
       (c) =>
         c.id === selected &&
-        (c.kind === 'text' || (transform && c.kind !== 'audio')) &&
+        (c.kind === 'text' || ((transform || p.design) && c.kind !== 'audio')) &&
         !c.locked &&
         !c.hidden &&
         frame >= c.start &&
@@ -128,7 +128,7 @@ export function Monitor({
     <div className="ar-work">
       <div className="ar-monitor">
         <div className="ar-monitorbar">
-          <h3>Player</h3>
+          <h3>{p.design ? 'Canvas' : 'Player'}</h3>
           <span>
             {director
               ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
@@ -178,7 +178,7 @@ export function Monitor({
                 <canvas
                   aria-label="Live composition"
                   ref={screen}
-                  onClick={toggle}
+                  onClick={p.design ? undefined : toggle}
                   width={Math.round(p.width * Math.min(1, 1200 / Math.max(p.width, p.height)))}
                   height={Math.round(p.height * Math.min(1, 1200 / Math.max(p.width, p.height)))}
                 />
@@ -191,7 +191,7 @@ export function Monitor({
                     muted={muted}
                     playsInline
                     preload="auto"
-                    onClick={toggle}
+                    onClick={p.design ? undefined : toggle}
                     onPlay={() => play(true)}
                     onPause={() => play(false)}
                     onEnded={() => {

@@ -33,7 +33,7 @@ export function lanes(p: Plan): Lane[] {
 }
 export type Edge = 'in' | 'out' | ''
 export function adjust(c: Clip, edge: Edge, d: number): Clip {
-  const elastic = c.kind === 'image' || c.kind === 'text'
+  const elastic = c.kind === 'shape' || c.kind === 'image' || c.kind === 'text'
   if (edge === 'in') {
     d = clamp(d, Math.max(-c.start, -c.head), c.frames - 1)
     return { ...c, start: c.start + d, head: c.head + d, frames: c.frames - d }

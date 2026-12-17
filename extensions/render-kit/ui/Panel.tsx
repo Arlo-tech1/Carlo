@@ -1,3 +1,5 @@
+import { DesignRail } from './Design.tsx'
+import { PenTool, Clapperboard } from 'lucide-react'
 import { checkLocks, selectedSet } from './cut.ts'
 import { Library } from './Library.tsx'
 import { Tracks } from './Tracks.tsx'
@@ -104,9 +106,11 @@ export function Panel({
     if (!p.clips.some((c) => c.id === selected)) select(p.clips[0].id)
   }, [selected, p])
   const count = duration(p)
-  const [frame, update] = useState(Math.min(count - 1, Math.round(p.rate.num / p.rate.den)))
+  const [frame, update] = useState(
+    p.design ? 0 : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
+  )
   const [settings, setSettings] = useState<Settings>(() =>
-    optionsSchema.parse({ to: count, format: formats[0] }),
+    optionsSchema.parse({ to: count, format: p.design ? 'png' : formats[0] }),
   )
   const [name, rename] = useState(clean(p.name)),
     [issue, error] = useState('')
@@ -476,10 +480,26 @@ export function Panel({
   function perform(op: Operation, style?: Clip['animation']) {
     try {
       const next = changeLayer(p, selected, op)
+      if (p.design && op.type === 'duplicate') {
+        const copy = next.plan.clips.find((c) => c.id === next.selected)!,
+          original = p.clips.find((c) => c.id === selected)!
+        copy.start = original.start
+        copy.x = clamp(copy.x + 0.03)
+        copy.y = clamp(copy.y + 0.03)
+        copy.group = undefined
+      }
+      if (p.design && op.type === 'title') {
+        const title = next.plan.clips.find((c) => c.id === next.selected)!
+        title.start = 0
+        title.frames = duration(p)
+        title.animation = 'none'
+        title.intro = 0
+      }
       if (style) {
         const added = next.plan.clips.find((c) => c.id === next.selected)!
         added.animation = style
         if (style === 'none') added.intro = 0
+        else if (!added.intro) added.intro = Math.min(added.frames, 14)
         if (style === 'tracking') added.tracking = 6
       }
       edit({ clips: next.plan.clips })
@@ -551,7 +571,12 @@ export function Panel({
   }
   return (
     <div
-      className={'arlo editor' + (drawer ? ' drawer-open' : '')}
+      className={
+        'arlo editor' +
+        (p.design ? ' design-mode' : '') +
+        (p.transparent ? ' alpha' : '') +
+        (drawer ? ' drawer-open' : '')
+      }
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
       <header inert={!!director && !!active}>
@@ -611,6 +636,23 @@ export function Panel({
           {saved}
         </small>
         <span className="ar-push" />
+        {director && (
+          <button
+            className="design-button"
+            aria-pressed={!!p.design}
+            aria-label={p.design ? 'Timeline mode' : 'Design mode'}
+            onClick={() => {
+              edit({ design: !p.design })
+              setting({ format: p.design ? formats[0] : 'png' })
+              choose('Layers')
+              toggle(false)
+              focus(undefined)
+            }}
+          >
+            {p.design ? <Clapperboard /> : <PenTool />}
+            <span>{p.design ? 'Timeline' : 'Design'}</span>
+          </button>
+        )}
         <IconButton label="Keyboard shortcuts" click={() => help.current?.showModal()}>
           <Keyboard />
         </IconButton>
@@ -955,37 +997,51 @@ export function Panel({
             </div>
           )}
         </aside>
-        <Tracks
-          plan={p}
-          frame={frame}
-          go={go}
-          edit={edit}
-          select={pick}
-          picked={picked}
-          group={changeGroup}
-          multiMode={multiMode}
-          multiple={(v) => {
-            multiple(v)
-            if (!v) multi([])
-          }}
-          selected={selected}
-          error={error}
-          playing={playing}
-          previews={previews}
-          peaks={movie?.peaks}
-          from={png ? frame : from}
-          to={png ? frame + 1 : to}
-          undo={past.length ? undo : undefined}
-          redo={future.length ? redo : undefined}
-          action={timelineAction}
-          insert={insert}
-          cueIndex={cueIndex}
-          cue={(index, typing = true) => {
-            toggle(false)
-            choose('Captions')
-            focus({ index, typing })
-          }}
-        />
+        {p.design ? (
+          <DesignRail
+            plan={p}
+            edit={edit}
+            selected={selected}
+            select={(id) => pick(id)}
+            frame={frame}
+            action={perform}
+            undo={past.length ? undo : undefined}
+            redo={future.length ? redo : undefined}
+            seek={go}
+          />
+        ) : (
+          <Tracks
+            plan={p}
+            frame={frame}
+            go={go}
+            edit={edit}
+            select={pick}
+            picked={picked}
+            group={changeGroup}
+            multiMode={multiMode}
+            multiple={(v) => {
+              multiple(v)
+              if (!v) multi([])
+            }}
+            selected={selected}
+            error={error}
+            playing={playing}
+            previews={previews}
+            peaks={movie?.peaks}
+            from={png ? frame : from}
+            to={png ? frame + 1 : to}
+            undo={past.length ? undo : undefined}
+            redo={future.length ? redo : undefined}
+            action={timelineAction}
+            insert={insert}
+            cueIndex={cueIndex}
+            cue={(index, typing = true) => {
+              toggle(false)
+              choose('Captions')
+              focus({ index, typing })
+            }}
+          />
+        )}
       </main>
       <dialog className="shortcuts" ref={help}>
         <div className="ar-row">

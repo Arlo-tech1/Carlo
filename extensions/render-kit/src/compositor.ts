@@ -109,7 +109,8 @@ export async function paint(
       ctx.save()
       ctx.scale(o.width / p.width, o.height / p.height)
       ctx.fillStyle = p.background
-      ctx.fillRect(0, 0, p.width, p.height)
+      if (p.transparent && o.format === 'png') ctx.clearRect(0, 0, p.width, p.height)
+      else ctx.fillRect(0, 0, p.width, p.height)
       visible.forEach((l, i) => draw(ctx, l, p, sources[i]))
       drawCue(ctx, p, cue, n)
       ctx.restore()

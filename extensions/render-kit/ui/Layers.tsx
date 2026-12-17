@@ -1,3 +1,4 @@
+import { DesignTools } from './Design.tsx'
 import { TypeTools } from './TypeTools.tsx'
 import { GradePanel } from './Grade.tsx'
 import { Tempo } from './Tempo.tsx'
@@ -160,8 +161,9 @@ export function Layers({
             seek(p.clips.find((t) => t.id === id)!.start)
           }}
         />
+        {visual && <DesignTools key={c.id} plan={p} c={c} update={update} error={error} />}
         {c.locked && <small>Locked · Use the padlock on the timeline to unlock.</small>}
-        {c.kind !== 'audio' && c.kind !== 'text' && (
+        {(c.kind === 'image' || c.kind === 'video') && (
           <GradePanel key={c.id} clip={c} update={update} error={error} />
         )}
         {audio && (
@@ -245,7 +247,7 @@ export function Layers({
             />
             {field('rotation', 'Rotation °')}
           </div>
-          {c.kind !== 'text' && (
+          {(c.kind === 'image' || c.kind === 'video') && (
             <>
               <div className="ar-row">
                 <Select

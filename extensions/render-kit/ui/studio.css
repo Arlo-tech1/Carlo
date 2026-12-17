@@ -332,3 +332,132 @@
     transform: translateY(0);
   }
 }
+.arlo .design-button {
+  color: #d5ccff;
+  border: 1px solid #474257;
+  background: #292635;
+}
+.arlo .design-button[aria-pressed='true'] {
+  background: #40385f;
+}
+.editor.design-mode .ar-transport {
+  display: none;
+}
+.editor.design-mode .ar-screen {
+  padding: 12px;
+}
+.editor.design-mode .ar-picture canvas {
+  cursor: auto;
+}
+.editor.alpha .ar-picture,
+.cutout-preview {
+  background: repeating-conic-gradient(#393a42 0% 25%, #292a32 0% 50%) 50% / 16px 16px;
+}
+.design-rail {
+  grid-column: 1/-1;
+  grid-row: 3;
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--panel);
+  border-radius: 10px;
+}
+.editor .design-rail > .ar-row {
+  overflow-x: auto;
+  min-width: 0;
+}
+.design-rail .ar-row > * {
+  flex-shrink: 0;
+}
+.design-item {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  background: #282a32;
+  padding: 2px 5px;
+}
+.arlo .design-item button {
+  background: none;
+}
+.arlo .design-item.active {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: #3b3455;
+}
+.design-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.cutout-preview {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+}
+.arlo .templates {
+  flex: none;
+  max-height: 250px;
+  overflow-y: auto;
+}
+.template-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.arlo .template-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  min-height: 82px;
+  font-weight: 700;
+}
+.template-list i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.template-list span {
+  font-size: 10px;
+  font-weight: 400;
+}
+.template-list button:hover {
+  filter: brightness(0.86);
+}
+@media (max-width: 1000px) {
+  .editor .design-button span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .editor .design-button {
+    padding-inline: 7px;
+  }
+  .editor.design-mode .ar-screen {
+    height: clamp(218px, 43dvh, 480px);
+  }
+  .editor .design-rail {
+    order: 1;
+    min-width: 0;
+    padding: 8px;
+    gap: 6px;
+  }
+  .editor .design-rail .ar-row {
+    gap: 5px;
+  }
+  .editor .design-rail button {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  .editor .design-rail .ar-icon {
+    min-width: 28px;
+  }
+  .design-rail .ar-push {
+    display: none;
+  }
+  .arlo.project-dialog {
+    max-height: 91dvh;
+    overflow: auto;
+  }
+}

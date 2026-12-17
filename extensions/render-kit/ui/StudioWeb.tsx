@@ -1,3 +1,4 @@
+import { templates, designPlan } from './design.ts'
 import { useState, useEffect, useRef } from 'react'
 import { backup, restore, demo, projects, releaseFiles, saveDraft } from './browserStorage.ts'
 import { parsePlan } from '../src/plan.ts'
@@ -105,6 +106,24 @@ export function StudioWeb() {
           />
         </div>
         <small>Backups include imported media. Restore opens a separate copy.</small>
+        <details className="tool-options templates">
+          <summary>Start from a design template</summary>
+          <div className="template-list">
+            {templates.map((t) => (
+              <button
+                key={t.id}
+                style={{ background: t.background, color: t.ink }}
+                onClick={() => void launch(crypto.randomUUID(), designPlan(t.id, ''))}
+              >
+                <i style={{ background: t.accent }} />
+                {t.name}
+                <span>
+                  {t.width} × {t.height}
+                </span>
+              </button>
+            ))}
+          </div>
+        </details>
         <form
           onSubmit={(e) => {
             e.preventDefault()

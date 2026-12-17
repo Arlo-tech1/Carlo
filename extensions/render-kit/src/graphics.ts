@@ -154,18 +154,46 @@ export function draw(
   if (l.opacity <= 0 || l.transition === 0) return
   ctx.save()
   ctx.globalAlpha = l.opacity
+  if (c.blend) ctx.globalCompositeOperation = c.blend
   entrance(ctx, l, p.width, p.height)
   ctx.translate(l.x * p.width, l.y * p.height)
   ctx.rotate((l.rotation * Math.PI) / 180)
   const scale = l.scale * (c.transition === 'zoom' ? 1 + (1 - l.transition) * 0.32 : 1)
   ctx.scale(scale, scale)
   if (c.kind === 'text') title(ctx, l, p)
-  else if (source) {
+  else if (c.kind === 'shape') {
+    const w = c.w!,
+      h = c.h!
+    ctx.fillStyle = c.color
+    ctx.beginPath()
+    if (c.shape === 'ellipse') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, 2 * Math.PI)
+    else if (c.shape === 'triangle') {
+      ctx.moveTo(0, -h / 2)
+      ctx.lineTo(w / 2, h / 2)
+      ctx.lineTo(-w / 2, h / 2)
+      ctx.closePath()
+    } else ctx.rect(-w / 2, -h / 2, w, h)
+    ctx.fill()
+  } else if (source) {
     const sw = 'videoWidth' in source ? source.videoWidth : source.width
     const sh = 'videoHeight' in source ? source.videoHeight : source.height
     const fit = (c.fit === 'cover' ? Math.max : Math.min)(p.width / sw, p.height / sh)
     const w = sw * fit,
       h = sh * fit
+    if (c.mask && c.mask !== 'none') {
+      ctx.beginPath()
+      if (c.mask === 'circle') ctx.arc(0, 0, Math.min(w, h) / 2, 0, Math.PI * 2)
+      if (c.mask === 'oval') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2)
+      if (c.mask === 'rounded') ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.14)
+      if (c.mask === 'diamond') {
+        ctx.moveTo(0, -h / 2)
+        ctx.lineTo(w / 2, 0)
+        ctx.lineTo(0, h / 2)
+        ctx.lineTo(-w / 2, 0)
+        ctx.closePath()
+      }
+      ctx.clip()
+    }
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
       ctx.filter = `brightness(${c.brightness}) contrast(${c.contrast}) saturate(${c.saturation})`
     if ('toBuffer' in source) (ctx as SKRSContext2D).drawImage(source, -w / 2, -h / 2, w, h)

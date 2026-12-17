@@ -47,7 +47,7 @@ export function ImportMedia({
       const clips = empty ? [] : [...p.clips]
       const ids = new Set(clips.map((c) => c.id))
       let end = clips.reduce((n, c) => (c.kind === 'video' ? Math.max(n, c.start + c.frames) : n), 0)
-      const first = empty ? 0 : frame
+      const first = empty || p.design ? 0 : frame
       const added = assets.map((a) => {
         const label = a.label.slice(0, 170)
         let id = label,
@@ -67,7 +67,8 @@ export function ImportMedia({
       )
       const at = clips.findLastIndex((c) => c.kind === 'video') + 1
       clips.splice(at, 0, ...videos)
-      const next = parsePlan({ ...p, clips: [...clips, ...added.filter((c) => c.kind !== 'video')] })
+      const extras = added.filter((c) => c.kind !== 'video')
+      const next = parsePlan({ ...p, clips: p.design ? [...extras, ...clips] : [...clips, ...extras] })
       commit(next, (videos[0] || added[0]).id)
     } catch (e) {
       fail(String(e))

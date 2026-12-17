@@ -219,7 +219,8 @@ export class Director {
     ctx.save()
     ctx.scale(canvas.width / p.width, canvas.height / p.height)
     ctx.fillStyle = p.background
-    ctx.fillRect(0, 0, p.width, p.height)
+    if (p.transparent) ctx.clearRect(0, 0, p.width, p.height)
+    else ctx.fillRect(0, 0, p.width, p.height)
     for (const l of layers) {
       if (l.clip.id === position?.id) {
         l.x = position.x

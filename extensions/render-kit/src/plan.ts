@@ -47,7 +47,23 @@ const motion = z
 const media = z
   .strictObject({
     id,
-    kind: z.enum(['video', 'image', 'audio', 'text']),
+    kind: z.enum(['video', 'image', 'audio', 'text', 'shape']),
+    shape: z.enum(['rectangle', 'triangle', 'ellipse']).optional(),
+    w: z.int().min(1).max(16384).optional(),
+    h: z.int().min(1).max(16384).optional(),
+    blend: z
+      .enum([
+        'source-over',
+        'multiply',
+        'screen',
+        'overlay',
+        'soft-light',
+        'darken',
+        'lighten',
+        'difference',
+      ])
+      .optional(),
+    mask: z.enum(['none', 'circle', 'rounded', 'diamond', 'oval']).optional(),
     src: file.optional(),
     text: z.string().max(5000).optional(),
     start: index,
@@ -94,7 +110,9 @@ const media = z
     function fail(message: string) {
       ctx.addIssue({ code: 'custom', message: clip.id + ' · ' + message })
     }
-    if (clip.kind === 'text' ? !clip.text?.trim() || clip.src !== undefined : !clip.src)
+    if (clip.kind === 'shape') {
+      if (!clip.shape || !clip.w || !clip.h || clip.src) fail('Invalid shape')
+    } else if (clip.kind === 'text' ? !clip.text?.trim() || clip.src !== undefined : !clip.src)
       fail('Missing text or invalid source')
     const span = clip.frames + clip.head + clip.tail
     if (clip.overlap > span || clip.intro > span || clip.fadeIn + clip.fadeOut > span)
@@ -116,6 +134,8 @@ export const planSchema = z
     rate: z
       .strictObject({ num: z.int().min(1).max(240000), den: z.int().min(1).max(10000) })
       .refine((r) => r.num / r.den >= 1 && r.num / r.den <= 240, 'Invalid frame rate'),
+    design: z.boolean().optional(),
+    transparent: z.boolean().optional(),
     background: color.default('#101014'),
     clips: z.array(media).min(1).max(50000),
     captions: z

@@ -723,3 +723,46 @@
 .editor.design-mode .canvas-menu button:hover {
   background: #444052;
 }
+.editor .panel-toggle {
+  background: transparent;
+  color: #c4c4d1;
+  padding-inline: 8px;
+}
+.editor .panel-toggle[aria-pressed='false'] {
+  color: #8d8b9c;
+}
+.editor.media-closed .library,
+.editor.inspector-closed aside,
+.editor.inspector-closed .ar-grip {
+  display: none;
+}
+@media (min-width: 1001px) {
+  .editor.media-closed main {
+    grid-template-columns: 0 0 minmax(0, 1fr) var(--gap) min(var(--sidebar), 29vw);
+  }
+  .editor.inspector-closed main {
+    grid-template-columns: clamp(264px, 22.5vw, 380px) var(--gap) minmax(0, 1fr) 0 0;
+  }
+  .editor.media-closed.inspector-closed main {
+    grid-template-columns: 0 0 minmax(0, 1fr) 0 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .editor.inspector-closed main {
+    grid-template-columns: 0 0 minmax(0, 1fr) 0 0;
+  }
+}
+@media (max-width: 760px) {
+  .editor.inspector-closed aside {
+    display: none;
+  }
+  .editor .panel-toggle span {
+    display: none;
+  }
+  .editor .panel-toggle {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 435px) {
+  .editor header .save-plan { display: none; }
+}

@@ -110,7 +110,7 @@ export function DesignRail({
         </IconButton>
         <IconButton
           label="Remove layer"
-          disabled={p.clips.length <= 1 || c.locked}
+          disabled={c.id === 'Blank canvas' || c.locked}
           click={() => action({ type: 'delete' })}
         >
           <Trash2 />

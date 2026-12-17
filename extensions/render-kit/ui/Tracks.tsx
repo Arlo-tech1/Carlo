@@ -482,7 +482,7 @@ export function Tracks({
         </IconButton>
         <IconButton
           label={activeCue ? 'Delete selected caption' : 'Delete clip'}
-          disabled={!activeCue && (locked || picked.length === p.clips.length)}
+          disabled={!activeCue && (locked || selectedClip?.id === 'Blank canvas')}
           click={() => action({ type: 'delete' })}
         >
           <Trash2 />

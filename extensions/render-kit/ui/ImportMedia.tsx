@@ -43,7 +43,10 @@ export function ImportMedia({
         assets.push({ ...data, label: f.name })
       }
       const p = current.current
-      const empty = p.clips.length === 1 && p.clips[0].id === 'Starter title' && !p.captions.length
+      const empty =
+        p.clips.length === 1 &&
+        ['Starter title', 'Blank canvas'].includes(p.clips[0].id) &&
+        !p.captions.length
       const clips = empty ? [] : [...p.clips]
       const ids = new Set(clips.map((c) => c.id))
       let end = clips.reduce((n, c) => (c.kind === 'video' ? Math.max(n, c.start + c.frames) : n), 0)

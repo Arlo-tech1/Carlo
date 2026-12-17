@@ -11,7 +11,7 @@ import { splitCue } from './timeline.ts'
 import { browserBuild, saveDraft } from './browserStorage.ts'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
-import { changeLayer } from '../src/edits.ts'
+import { changeLayer, blankCanvas } from '../src/edits.ts'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Keyboard,
@@ -79,6 +79,8 @@ export function Panel({
   const [playing, setPlaying] = useState(false)
   const [assistant, ask] = useState(false)
   const [drawer, toggle] = useState(false)
+  const [mediaVisible, showMedia] = useState(true)
+  const [inspectorVisible, showInspector] = useState(true)
   const [naming, nameMode] = useState(false)
   const [focusCue, focus] = useState<{ index: number; typing: boolean }>()
   const help = useRef<HTMLDialogElement>(null)
@@ -409,11 +411,12 @@ export function Panel({
       }
       if (op.type === 'delete' && picked.length > 1) {
         try {
-          const next = parsePlan({ ...p, clips: p.clips.filter((c) => !picked.includes(c)) })
+          const kept = p.clips.filter((c) => !picked.includes(c))
+          const next = parsePlan({ ...p, clips: kept.length ? kept : [blankCanvas(p)] })
           edit({ clips: next.clips })
           pick(next.clips[0].id)
         } catch {
-          error('Keep one clip and enough time for captions.')
+          error('The remaining timeline is shorter than the captions.')
         }
         return
       }
@@ -582,7 +585,9 @@ export function Panel({
         'arlo editor' +
         (p.design ? ' design-mode' : '') +
         (p.transparent ? ' alpha' : '') +
-        (drawer ? ' drawer-open' : '')
+        (drawer ? ' drawer-open' : '') +
+        (mediaVisible ? '' : ' media-closed') +
+        (inspectorVisible ? '' : ' inspector-closed')
       }
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
@@ -643,6 +648,27 @@ export function Panel({
           {saved}
         </small>
         <span className="ar-push" />
+        <button
+          className="panel-toggle"
+          aria-label={mediaVisible || drawer ? 'Hide media panel' : 'Show media panel'}
+          aria-pressed={mediaVisible || drawer}
+          onClick={() => {
+            if (window.innerWidth <= 1000) toggle(!drawer)
+            else showMedia(!mediaVisible)
+          }}
+        >
+          <PanelLeft />
+          <span>Media</span>
+        </button>
+        <button
+          className="panel-toggle"
+          aria-label={inspectorVisible ? 'Hide editing panel' : 'Show editing panel'}
+          aria-pressed={inspectorVisible}
+          onClick={() => showInspector(!inspectorVisible)}
+        >
+          <SlidersHorizontal />
+          <span>Edit</span>
+        </button>
         {director && (
           <button
             className="ask-carlo"
@@ -691,6 +717,7 @@ export function Panel({
           disabled={!!active}
           onClick={() => {
             toggle(false)
+            showInspector(true)
             choose('Output')
             void run()
           }}

@@ -118,7 +118,7 @@ export function shapeClip(p: Plan, id: string, shape: Clip['shape'], frame: numb
   return parsePlan({
     ...p,
     clips: [
-      ...p.clips,
+      ...p.clips.filter((c) => c.id !== 'Blank canvas'),
       { kind: 'shape', shape, id, frames, start: frame, w: size, h: size, color: '#b4a1ff' },
     ],
   }).clips

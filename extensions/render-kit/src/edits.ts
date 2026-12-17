@@ -1,5 +1,16 @@
 import { duration, frames, parsePlan } from './plan.ts'
 import type { Clip, Plan } from './plan.ts'
+export const blankCanvas = (plan: Plan) => ({
+  id: 'Blank canvas',
+  kind: 'shape',
+  shape: 'rectangle',
+  w: 1,
+  h: 1,
+  color: plan.background,
+  hidden: true,
+  start: 0,
+  frames: Math.max(1, duration(plan)),
+})
 
 export type Operation =
   | { type: 'move'; start: number }
@@ -61,9 +72,12 @@ export function changeLayer(plan: Plan, id: string, op: Operation) {
       list[i] = { ...c, start: op.start }
       break
     case 'delete': {
-      if (list.length === 1) throw Error('Keep at least one layer')
+      if (c.id === 'Blank canvas') return { plan, selected: c.id }
       list.splice(i, 1)
-      selected = (plan.clips[i + 1] ?? plan.clips[i - 1]).id
+      if (!list.length) {
+        list.push(blankCanvas(plan))
+      }
+      selected = (list[Math.min(i, list.length - 1)] as Clip).id
       break
     }
     case 'duplicate': {
@@ -72,6 +86,7 @@ export function changeLayer(plan: Plan, id: string, op: Operation) {
       break
     }
     case 'title': {
+      if (plan.clips.length === 1 && plan.clips[0].id === 'Blank canvas') list.length = 0
       selected = unusedId(plan, 'Title')
       const n = Math.min(duration(plan) - op.at, frames(3, plan.rate))
       list.push({

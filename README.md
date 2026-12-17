@@ -4,7 +4,7 @@
 
 Choose **Projects** and **Create project** for an empty timeline or play the included Afterglow example. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
 
-The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Keep originals and download finished exports. **Save plan** downloads JSON metadata only.
+The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.
 
 Use **Export** to record a video in real time. Leave the tab visible and use **Download** when it finishes. Browser codecs and device performance determine which formats work and whether any frames drop. For frame-accurate renders use the local FFmpeg workflow below.
 

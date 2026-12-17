@@ -50,7 +50,7 @@ export function Panel({
   initial: Plan
   endpoint?: string
   projectId?: string
-  manage?: () => void
+  manage?: (plan: Plan) => void
 }) {
   const [director] = useState(() => (browserBuild ? new Director() : undefined))
   const cancel = useRef<AbortController | null>(null)
@@ -413,7 +413,7 @@ export function Panel({
             className="project-chooser"
             onClick={() => {
               director?.pause()
-              manage()
+              manage(p)
             }}
           >
             <FolderOpen />

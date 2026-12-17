@@ -102,6 +102,40 @@ try {
     if (width === 390 && process.env.ARLO_SCREENSHOT)
       await page.screenshot({ path: process.env.ARLO_SCREENSHOT + '-phone.png' })
   }
+  await click('Projects')
+  const [file] = await Promise.all([page.waitForEvent('download'), click('Back up project')])
+  const archive = join(root, 'test.arlo')
+  await file.saveAs(archive)
+  await page.evaluate(async () => {
+    localStorage.clear()
+    await new Promise<void>((ok, fail) => {
+      const req = indexedDB.open('arlo-studio')
+      req.onsuccess = () => {
+        const tx = req.result.transaction('files', 'readwrite')
+        tx.objectStore('files').clear()
+        tx.oncomplete = () => ok()
+        tx.onabort = () => fail(tx.error)
+      }
+    })
+  })
+  await page.reload()
+  await click('Projects')
+  await page
+    .locator('dialog input[type=file]')
+    .setInputFiles({
+      name: 'broken.arlo',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('oops'),
+    })
+  await page.locator('dialog [role=alert]').waitFor()
+  await page.locator('dialog input[type=file]').setInputFiles(archive)
+  await page.locator('header b').getByText('My film (restored)').waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 4)
+  await click('Play')
+  await page.waitForTimeout(450)
+  await click('Pause')
+  assert.equal(await page.locator('[role=alert]:visible').count(), 0)
+  console.log('Full backup, invalid archive rejection and restore after clearing browser storage passed.')
   assert.deepEqual(errors, [])
   console.log('Four screen sizes passed, no media uploaded.')
 } catch (e) {

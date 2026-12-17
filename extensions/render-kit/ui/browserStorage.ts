@@ -98,3 +98,72 @@ export async function ingest(file: File) {
     throw e
   }
 }
+
+// A four-byte header length, a UTF-8 manifest, then each unique imported file once.
+// Blob slices keep large videos out of JSON and out of the JS heap.
+const maxHeader = 16 * 1024 * 1024
+export async function backup(plan: Plan) {
+  const p = parsePlan(plan)
+  const files: Blob[] = []
+  const manifest = []
+  for (const src of new Set(p.clips.map((c) => c.src))) {
+    if (!src || fixtures.has(src)) continue
+    const file = await store<Blob>('asset/' + src)
+    if (!file) throw Error('Missing media. Keep your original files.')
+    manifest.push({ src, size: file.size, type: file.type })
+    files.push(file)
+  }
+  const header = new TextEncoder().encode(JSON.stringify({ format: 'arlo-project/1', plan: p, manifest }))
+  if (header.length > maxHeader) throw Error('Project metadata exceeds 16 MB.')
+  const prefix = new DataView(new ArrayBuffer(4))
+  prefix.setUint32(0, header.length)
+  const link = document.createElement('a')
+  link.download = p.name.replace(/[^\p{L}\p{N} _.-]/gu, '_') + '.arlo'
+  link.href = URL.createObjectURL(
+    new Blob([prefix.buffer, header, ...files], { type: 'application/octet-stream' }),
+  )
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+}
+export async function restore(file: File) {
+  const invalid = Error('This backup is incomplete or has an unsupported format.')
+  if (file.size < 5) throw invalid
+  const length = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0)
+  let offset = 4 + length
+  if (length > maxHeader || offset > file.size) throw invalid
+  const data = JSON.parse(await file.slice(4, offset).text())
+  if (data?.format !== 'arlo-project/1' || !Array.isArray(data.manifest)) throw invalid
+  const p = parsePlan(data.plan)
+  const required = new Set(p.clips.map((c) => c.src).filter((s) => s && !fixtures.has(s)))
+  const assets = new Map<string, Blob>()
+  const names = new Map<string, string>()
+  for (const { src, size, type } of data.manifest) {
+    if (
+      !required.delete(src) ||
+      !Number.isSafeInteger(size) ||
+      size < 1 ||
+      size > file.size - offset ||
+      typeof type !== 'string'
+    )
+      throw invalid
+    const ext = /\.[a-z0-9]{1,10}$/i.exec(src)?.[0] || '.bin'
+    const key = 'media-' + crypto.randomUUID() + ext
+    assets.set(key, file.slice(offset, offset + size, type))
+    names.set(src, key)
+    offset += size
+  }
+  if (offset !== file.size || required.size) throw invalid
+  for (const c of p.clips) if (c.src) c.src = names.get(c.src) ?? c.src
+  p.name = p.name.slice(0, 185) + ' (restored)'
+  const id = crypto.randomUUID()
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite')
+    const s = tx.objectStore('files')
+    tx.onabort = () => reject(tx.error)
+    tx.oncomplete = () => resolve()
+    for (const [key, blob] of assets) s.add(blob, 'asset/' + key)
+    s.add(p, 'plan/' + id)
+  })
+  return { id, plan: p }
+}

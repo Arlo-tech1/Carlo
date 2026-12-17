@@ -23,3 +23,5 @@ CHECKSUMS.sha256
 *.zip
 *.render.json
 !extensions/render-kit/examples/title.render.json
+
+*.arlo

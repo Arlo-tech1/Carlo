@@ -993,3 +993,11 @@
     flex: none;
   }
 }
+.backup-buttons button {
+  flex: 1;
+  padding-inline: 6px;
+  font-size: 11px;
+}
+.project-dialog .backup-buttons input[hidden] {
+  display: none;
+}

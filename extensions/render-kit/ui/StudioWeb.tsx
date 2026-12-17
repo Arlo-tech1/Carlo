@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { demo, projects, releaseFiles, saveDraft } from './browserStorage.ts'
+import { backup, restore, demo, projects, releaseFiles, saveDraft } from './browserStorage.ts'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 import { Panel } from './Panel.tsx'
@@ -9,6 +9,20 @@ export function StudioWeb() {
   const [active, open] = useState<{ id: string; plan: Plan }>()
   const [list, update] = useState<{ id: string; plan: Plan }[]>([])
   const [problem, report] = useState('')
+  const selected = useRef<Plan>(demo)
+  const picker = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  async function transfer(action: () => Promise<void>) {
+    setBusy(true)
+    report('')
+    try {
+      await action()
+    } catch (e) {
+      report(e instanceof Error ? e.message : 'Transfer failed. Check browser storage.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const dialog = useRef<HTMLDialogElement>(null)
   async function load() {
     try {
@@ -48,7 +62,9 @@ export function StudioWeb() {
         key={active.id}
         initial={active.plan}
         projectId={active.id}
-        manage={() => {
+        manage={(p) => {
+          selected.current = p
+          report('')
           void load()
           dialog.current?.showModal()
         }}
@@ -65,6 +81,30 @@ export function StudioWeb() {
           Media stays in this browser. Keep your originals and download your finished work before clearing
           site data.
         </small>
+        <div className="ar-row backup-buttons">
+          <button disabled={busy} onClick={() => void transfer(() => backup(selected.current))}>
+            Back up project
+          </button>
+          <button disabled={busy} onClick={() => picker.current?.click()}>
+            Restore backup
+          </button>
+          <input
+            hidden
+            type="file"
+            ref={picker}
+            accept=".arlo"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file)
+                void transfer(async () => {
+                  const project = await restore(file)
+                  await launch(project.id, project.plan)
+                })
+            }}
+          />
+        </div>
+        <small>Backups include imported media. Restore opens a separate copy.</small>
         <form
           onSubmit={(e) => {
             e.preventDefault()

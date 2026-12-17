@@ -1,3 +1,4 @@
+import { checkLocks, selectedSet } from './cut.ts'
 import { Library } from './Library.tsx'
 import { Tracks } from './Tracks.tsx'
 import { usePreviews } from './previews.ts'
@@ -80,6 +81,25 @@ export function Panel({
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
   const [selected, select] = useState(p.clips[0].id)
+  const [extra, multi] = useState<string[]>([])
+  const [multiMode, multiple] = useState(false)
+  const picked = selectedSet(p, selected, extra)
+  function changeGroup(op: 'group' | 'ungroup' | 'lock' | 'unlock') {
+    const group = crypto.randomUUID()
+    const clips = p.clips.map((c) =>
+      !picked.includes(c)
+        ? c
+        : op === 'group' || op === 'ungroup'
+          ? { ...c, group: op === 'group' ? group : undefined }
+          : { ...c, locked: op === 'lock' },
+    )
+    edit({ clips }, op === 'unlock')
+    if (op === 'ungroup' || op === 'group') {
+      multi([])
+      multiple(false)
+    }
+  }
+
   useEffect(() => {
     if (!p.clips.some((c) => c.id === selected)) select(p.clips[0].id)
   }, [selected, p])
@@ -118,7 +138,14 @@ export function Panel({
     },
     [p.rate, count],
   )
-  function edit(changes: Partial<Plan>) {
+  function edit(changes: Partial<Plan>, unlock = false) {
+    if (changes.clips && !unlock)
+      try {
+        checkLocks(p, changes.clips)
+      } catch (e) {
+        error((e as Error).message)
+        return
+      }
     if (changes.captions && changes.captions.length !== p.captions.length) focus(undefined)
     player.current?.pause()
     director?.pause()
@@ -365,6 +392,20 @@ export function Panel({
     tab === 'Captions' && focusCue && p.captions[focusCue.index] ? focusCue.index : undefined
   function timelineAction(op: Operation) {
     if (cueIndex === undefined) {
+      if (picked.some((c) => c.locked)) {
+        error('Unlock the selected clips first.')
+        return
+      }
+      if (op.type === 'delete' && picked.length > 1) {
+        try {
+          const next = parsePlan({ ...p, clips: p.clips.filter((c) => !picked.includes(c)) })
+          edit({ clips: next.clips })
+          pick(next.clips[0].id)
+        } catch {
+          error('Keep one clip and enough time for captions.')
+        }
+        return
+      }
       perform(op)
       return
     }
@@ -377,7 +418,11 @@ export function Panel({
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
-      if (e.key === 'Escape') toggle(false)
+      if (e.key === 'Escape') {
+        toggle(false)
+        multiple(false)
+        multi([])
+      }
       if (director && active) {
         if (e.key === 'Escape') void stop()
         return
@@ -414,7 +459,15 @@ export function Panel({
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   })
-  function pick(id: string) {
+  function pick(id: string, add = false) {
+    if (add && id !== selected) {
+      const current = picked.map((c) => c.id)
+      if (current.includes(id)) {
+        multi(extra.filter((v) => v !== id))
+        return
+      }
+      multi(current)
+    } else if (!add) multi([])
     select(id)
     focus(undefined)
     choose('Layers')
@@ -461,6 +514,8 @@ export function Panel({
       )[0]
       layers.push({
         ...copy,
+        locked: false,
+        group: undefined,
         start: n,
         frames: c.head + c.frames + c.tail,
         head: 0,
@@ -812,7 +867,7 @@ export function Panel({
                 </section>
               </>
             ) : tab === 'Layers' ? (
-              <Layers {...props} selected={selected} select={select} />
+              <Layers {...props} selected={selected} select={(id) => pick(id)} />
             ) : (
               <Captions
                 focusCue={focusCue?.typing ? focusCue : undefined}
@@ -905,6 +960,13 @@ export function Panel({
           go={go}
           edit={edit}
           select={pick}
+          picked={picked}
+          group={changeGroup}
+          multiMode={multiMode}
+          multiple={(v) => {
+            multiple(v)
+            if (!v) multi([])
+          }}
           selected={selected}
           error={error}
           playing={playing}

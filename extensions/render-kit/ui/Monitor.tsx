@@ -7,6 +7,7 @@ import {
   StepBack,
   StepForward,
   Maximize,
+  Move,
   Volume2,
   VolumeX,
   RefreshCw,
@@ -53,6 +54,7 @@ export function Monitor({
   const [failure, fail] = useState('')
   const area = useRef<HTMLDivElement>(null)
   const count = duration(p)
+  const [transform, setTransform] = useState(false)
   const title =
     director &&
     !playing &&
@@ -60,7 +62,8 @@ export function Monitor({
     p.clips.find(
       (c) =>
         c.id === selected &&
-        c.kind === 'text' &&
+        (c.kind === 'text' || (transform && c.kind !== 'audio')) &&
+        !c.locked &&
         !c.hidden &&
         frame >= c.start &&
         frame < c.start + c.frames,
@@ -132,6 +135,15 @@ export function Monitor({
               <RefreshCw />
               {dirty ? 'Update preview' : movie ? 'Refresh' : 'Build preview'}
             </button>
+          )}
+          {director && (
+            <IconButton
+              label="Transform on canvas"
+              active={transform}
+              click={() => setTransform(!transform)}
+            >
+              <Move />
+            </IconButton>
           )}
           <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
             <Scan />

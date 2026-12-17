@@ -1,3 +1,5 @@
+import { Tempo } from './Tempo.tsx'
+import { KeyGraph } from './KeyGraph.tsx'
 import { positionClip } from './timeline.ts'
 import { changeLayer } from '../src/edits.ts'
 import type { Operation } from '../src/edits.ts'
@@ -156,6 +158,10 @@ export function Layers({
             seek(p.clips.find((t) => t.id === id)!.start)
           }}
         />
+        {c.locked && <small>Locked · Use the padlock on the timeline to unlock.</small>}
+        {audio && (
+          <Tempo key={c.id + c.speed} plan={p} edit={edit} error={error} clip={c} select={select} />
+        )}
         {c.kind === 'text' && (
           <>
             <textarea
@@ -382,6 +388,7 @@ export function Layers({
             <Plus /> Add key
           </button>
         </div>
+        <KeyGraph clip={c} keys={sorted} update={update} limits={limits[channel]} seek={seek} />
         <small>Keys override the base value. Time starts at the original, untrimmed layer edge.</small>
         {sorted.map((k) => {
           const idx = c.keys.indexOf(k)

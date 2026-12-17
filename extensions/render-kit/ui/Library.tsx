@@ -54,8 +54,9 @@ export function Library({
   const seen = new Set<string>()
   const current = plan.clips.find((c) => c.id === selected)
   const items = plan.clips.filter((c) => {
-    if (!c.src || seen.has(c.src) || (page === 'Audio' && c.kind !== 'audio')) return false
-    seen.add(c.src)
+    const source = c.kind + '/' + c.src
+    if (!c.src || seen.has(source) || (page === 'Audio' && c.kind !== 'audio')) return false
+    seen.add(source)
     return c.id.toLowerCase().includes(query.toLowerCase())
   })
   return (
@@ -159,7 +160,7 @@ export function Library({
                 const Icon = c.kind === 'video' ? Film : c.kind === 'image' ? Image : AudioLines
                 const n = c.frames + c.head + c.tail
                 return (
-                  <div key={c.src} className={'asset ' + (current?.src === c.src ? 'picked' : '')}>
+                  <div key={c.id} className={'asset ' + (current?.src === c.src ? 'picked' : '')}>
                     <button
                       className="asset-open"
                       aria-label={'Locate ' + c.id}

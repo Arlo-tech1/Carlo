@@ -53,6 +53,8 @@ const media = z
     frames: index.positive(),
     head: index.default(0),
     tail: index.default(0),
+    group: id.optional(),
+    locked: z.boolean().optional(),
     trim: z.number().min(0).max(1e8).default(0),
     speed: z.number().min(0.125).max(8).default(1),
     x: ranges.x.default(0.5),

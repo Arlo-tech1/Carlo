@@ -1,3 +1,5 @@
+import { Lock, LockOpen, Group, Ungroup, SquareDashedMousePointer } from 'lucide-react'
+import { moveClips, selectedSet } from './cut.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { Clip, Plan, Cue } from '../src/plan.ts'
@@ -40,7 +42,11 @@ type Props = {
   go: (n: number, limit?: number) => void
   selected: string
   cueIndex?: number
-  select: (id: string) => void
+  select: (id: string, add?: boolean) => void
+  picked: Clip[]
+  group: (op: 'group' | 'ungroup' | 'lock' | 'unlock') => void
+  multiMode: boolean
+  multiple: (v: boolean) => void
   edit: (patch: Partial<Plan>) => void
   error: (message: string) => void
   from: number
@@ -54,8 +60,16 @@ type Props = {
   redo?: () => void
   insert: (c: Clip, n: number) => void
 }
-type Gesture = { id: string; x: number; unit: number; edge: Edge; scroll: number; targets: number[] }
-type Ghost = { clip?: Clip; cue?: Cue; index?: number; guide?: number }
+type Gesture = {
+  members: Clip[]
+  id: string
+  x: number
+  unit: number
+  edge: Edge
+  scroll: number
+  targets: number[]
+}
+type Ghost = { moved?: Map<string, Clip>; clip?: Clip; cue?: Cue; index?: number; guide?: number }
 const cueId = (i: number) => 'cue/' + i
 function tickLabel(n: number, p: Plan, step: number) {
   const t = clock(n, p.rate)
@@ -67,6 +81,10 @@ export function Tracks({
   go,
   selected,
   select,
+  picked,
+  group,
+  multiMode,
+  multiple,
   edit,
   error,
   from,
@@ -91,6 +109,9 @@ export function Tracks({
   const scroller = useRef<HTMLDivElement>(null),
     ruler = useRef<HTMLDivElement>(null)
   const [viewport, measure] = useState(900)
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null)
+  const locked = picked.some((c) => c.locked)
+  const grouped = !!picked[0]?.group && picked.every((c) => c.group === picked[0].group)
   const drag = useRef<Gesture | null>(null)
   const activeCue = cueIndex === undefined ? undefined : p.captions[cueIndex]
   const selectedClip = activeCue ? undefined : p.clips.find((c) => c.id === selected)
@@ -131,7 +152,7 @@ export function Tracks({
       }
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX)
+      if (!pinch.current && e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX)
     },
   }
   const px = viewport * ratio
@@ -180,10 +201,19 @@ export function Tracks({
     end: number,
     index?: number,
   ) {
-    if (e.button !== 0 || drag.current) return
+    if (e.button !== 0 || drag.current || pinch.current) return
     e.stopPropagation()
     const edge = ((e.target as HTMLElement).dataset.edge || '') as Edge
+    const add = e.shiftKey || e.metaKey || e.ctrlKey || multiMode
+    const preserve = picked.length > 1 && picked.some((c) => c.id === id) && !add
+    const members =
+      index !== undefined
+        ? []
+        : preserve
+          ? picked
+          : selectedSet(p, id, add ? picked.map((c) => c.id) : [])
     drag.current = {
+      members,
       id,
       x: e.clientX,
       unit: count / ruler.current!.clientWidth,
@@ -193,14 +223,12 @@ export function Tracks({
         0,
         count,
         frame,
-        ...p.clips.flatMap((c) =>
-          index === undefined && c.id === id ? [] : [c.start, c.start + c.frames],
-        ),
+        ...p.clips.flatMap((c) => (members.includes(c) ? [] : [c.start, c.start + c.frames])),
         ...p.captions.flatMap((a, i) => (i === index ? [] : [a.start, a.end])),
       ],
     }
     e.currentTarget.setPointerCapture(e.pointerId)
-    if (index === undefined) select(id)
+    if (index === undefined && !preserve) select(id, add)
     go(clamp(Math.floor(count * fraction(e.clientX)), start, end - 1))
   }
   function update(
@@ -211,6 +239,10 @@ export function Tracks({
   ) {
     const g = drag.current
     if (!g || g.id !== (c?.id ?? cueId(index!))) return
+    if (g.members.some((m) => m.locked)) {
+      if (commit) cancel()
+      return
+    }
     const wrap = scroller.current!
     if (!commit && ratio > 1 && Math.abs(e.clientX - g.x) > 3) {
       const box = wrap.getBoundingClientRect()
@@ -234,7 +266,11 @@ export function Tracks({
     const delta = Math.round(dx * g.unit)
     const { offset, guide } = snapDelta(edges, g.targets, delta, snap && !e.altKey ? 7 * g.unit : -1)
     const next: Ghost = { guide }
-    if (c) next.clip = adjust(c, g.edge, offset)
+    if (c && g.members.length > 1 && !g.edge) {
+      const clips = moveClips(p, g.members, offset)
+      next.moved = new Map(clips.map((v) => [v.id, v]))
+      next.clip = next.moved.get(c.id)
+    } else if (c) next.clip = adjust(c, g.edge, offset)
     else if (index !== undefined) {
       next.cue = adjustCue(p, index, g.edge, offset, count)
       next.index = index
@@ -256,7 +292,7 @@ export function Tracks({
     try {
       if (next.clip && c) {
         if (next.clip.frames === c.frames && next.clip.start === c.start) return
-        const clips = p.clips.map((v) => (v.id === c.id ? next.clip! : v))
+        const clips = p.clips.map((v) => next.moved?.get(v.id) ?? (v.id === c.id ? next.clip! : v))
         const updated = parsePlan({ ...p, clips })
         edit({ clips })
         const now = next.clip
@@ -294,7 +330,7 @@ export function Tracks({
   }
   const guide = drop ?? ghost?.guide
   const block = (c: Clip, row: Lane, i: number) => {
-    const v = ghost?.clip?.id === c.id ? ghost.clip : c
+    const v = ghost?.moved?.get(c.id) ?? (ghost?.clip?.id === c.id ? ghost.clip : c)
     const data = previews.get(c.src ?? '')
     const { poster, strip } = data ?? {}
     const total = c.head + c.frames + c.tail
@@ -313,13 +349,15 @@ export function Tracks({
         tabIndex={0}
         role="button"
         aria-label={'Edit ' + c.id}
-        aria-pressed={selectedClip === c}
+        aria-pressed={!activeCue && picked.includes(c)}
         className={[
           'edit-block',
           c.kind,
           c.kind === 'video' ? 'ar-shot' : '',
+          c.locked ? 'locked' : '',
+          c.group ? 'grouped' : '',
           muted ? 'dim' : '',
-          selectedClip === c ? 'selected' : '',
+          !activeCue && picked.includes(c) ? 'selected' : '',
           v !== c ? 'moving' : '',
           short ? 'joined' : '',
         ].join(' ')}
@@ -361,6 +399,7 @@ export function Tracks({
         )}
         {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
         <span className="clip-name">
+          {c.locked ? <Lock /> : c.group ? <Group /> : null}
           {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : null}
           {v !== c
             ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
@@ -428,7 +467,7 @@ export function Tracks({
         <button
           title="Split at playhead (S)"
           aria-label={activeCue ? 'Split selected caption' : 'Split clip'}
-          disabled={!current}
+          disabled={!current || (!activeCue && locked)}
           onClick={() => action({ type: 'split', at: frame })}
         >
           <Scissors />
@@ -443,11 +482,33 @@ export function Tracks({
         </IconButton>
         <IconButton
           label={activeCue ? 'Delete selected caption' : 'Delete clip'}
-          disabled={!activeCue && p.clips.length === 1}
+          disabled={!activeCue && (locked || picked.length === p.clips.length)}
           click={() => action({ type: 'delete' })}
         >
           <Trash2 />
         </IconButton>
+        <div className="select-tools">
+          <IconButton label="Select multiple" active={multiMode} click={() => multiple(!multiMode)}>
+            <SquareDashedMousePointer />
+          </IconButton>
+          {picked.length > 1 && (
+            <button
+              disabled={locked}
+              aria-label={grouped ? 'Ungroup clips' : 'Group clips'}
+              onClick={() => group(grouped ? 'ungroup' : 'group')}
+            >
+              {grouped ? <Ungroup /> : <Group />}
+              {picked.length}
+            </button>
+          )}
+          <IconButton
+            label={locked ? 'Unlock clips' : 'Lock clips'}
+            active={locked}
+            click={() => group(locked ? 'unlock' : 'lock')}
+          >
+            {locked ? <Lock /> : <LockOpen />}
+          </IconButton>
+        </div>
         <i className="wide-tools" />
         <div className="wide-tools">
           <IconButton
@@ -496,7 +557,32 @@ export function Tracks({
           <Maximize2 />
         </IconButton>
       </div>
-      <div className="time-scroll" ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)}>
+      <div
+        className="time-scroll"
+        ref={scroller}
+        onTouchStartCapture={(e) => {
+          if (e.touches.length !== 2) return
+          cancel()
+          const [a, b] = Array.from(e.touches)
+          pinch.current = {
+            distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+            zoom: ratio,
+          }
+        }}
+        onTouchMoveCapture={(e) => {
+          const state = pinch.current
+          if (!state || e.touches.length !== 2) return
+          const [a, b] = Array.from(e.touches)
+          zoomTo((state.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) / state.distance)
+        }}
+        onTouchEndCapture={() => {
+          pinch.current = null
+        }}
+        onTouchCancelCapture={() => {
+          pinch.current = null
+        }}
+        onScroll={(e) => setScroll(e.currentTarget.scrollLeft)}
+      >
         <div
           className="time-inner"
           style={{ width: 'calc(' + ratio * 100 + '% - ' + (ratio - 1) + ' * var(--label))' }}

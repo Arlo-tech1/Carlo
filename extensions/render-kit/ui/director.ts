@@ -28,6 +28,12 @@ export class Director {
   get playing() {
     return this.active
   }
+  aspect(id: string) {
+    const m = this.pool.get(id)?.media
+    if (m instanceof HTMLVideoElement) return m.videoWidth / m.videoHeight
+    if (m instanceof HTMLImageElement) return m.naturalWidth / m.naturalHeight
+    return undefined
+  }
   mute(value: boolean) {
     this.muted = value
     if (this.master) this.master.gain.value = value ? 0 : 1
@@ -158,7 +164,11 @@ export class Director {
     }
     return m instanceof HTMLVideoElement ? m : undefined
   }
-  frame(n: number, canvas = this.canvas, position?: { id: string; x: number; y: number }) {
+  frame(
+    n: number,
+    canvas = this.canvas,
+    position?: { id: string; x: number; y: number; scale: number; rotation: number },
+  ) {
     if (!this.evaluate || !this.plan || !canvas) return
     const p = this.plan,
       ctx = canvas.getContext('2d')!,
@@ -172,6 +182,8 @@ export class Director {
       if (l.clip.id === position?.id) {
         l.x = position.x
         l.y = position.y
+        l.scale = position.scale
+        l.rotation = position.rotation
       }
       const src = this.sync(l, p, seen)
       if (!l.clip.hidden && l.clip.kind !== 'audio') draw(ctx, l, p, src)

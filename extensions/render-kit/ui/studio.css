@@ -1,0 +1,235 @@
+.select-tools,
+.chip-set {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.arlo .select-tools button.ar-active,
+.arlo .chip-set button[aria-pressed='true'] {
+  background: #494168;
+  color: #ece6ff;
+}
+.edit-block.locked {
+  cursor: default;
+  background-image: repeating-linear-gradient(-45deg, #fff1 0 5px, transparent 5px 10px);
+}
+.edit-block.locked .strip {
+  opacity: 0.52;
+}
+.edit-block.locked i {
+  display: none;
+}
+.edit-block.grouped {
+  box-shadow: inset 0 -3px #6af1d6;
+}
+.time-scroll {
+  touch-action: pan-x pan-y;
+}
+.arlo .tool-options {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+}
+.tool-options > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.tool-options > summary:after {
+  content: '+';
+  color: var(--muted);
+  margin-left: auto;
+  font: 16px monospace;
+}
+.tool-options[open] > summary:after {
+  content: '−';
+}
+.tool-options > summary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--violet);
+}
+.tool-options > *:not(summary) {
+  margin-top: 12px;
+}
+.arlo .tool-options small {
+  display: block;
+}
+.arlo .tool-options input[type='range'] {
+  width: 100%;
+  accent-color: var(--violet);
+}
+.arlo .tool-options button,
+.arlo .chip-set button {
+  padding-inline: 8px;
+  font-size: 11px;
+  min-height: 29px;
+}
+.chip-set {
+  flex-wrap: wrap;
+}
+.key-chart,
+.speed-chart {
+  display: block;
+  width: 100%;
+  background: #101015;
+  border-radius: 7px;
+  touch-action: none;
+  color: var(--violet);
+}
+.key-chart circle {
+  cursor: move;
+}
+.speed-points {
+  display: flex;
+  justify-content: space-between;
+}
+.speed-points label {
+  display: grid;
+  gap: 3px;
+  place-items: center;
+  color: var(--muted);
+  font-size: 10px;
+}
+.speed-points input {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 48px;
+}
+.move-title [data-mode] {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--violet);
+  color: #171025;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  right: -11px;
+  cursor: nwse-resize;
+  bottom: -11px;
+}
+.move-title [data-mode='rotate'] {
+  top: -11px;
+  cursor: grab;
+}
+.move-title [data-mode] svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.library .effect {
+  overflow: hidden;
+  position: relative;
+}
+.library .effect:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ebaa78;
+  animation: preview-in 2.6s ease-in-out infinite;
+}
+.library .effect.dissolve:before {
+  animation-name: preview-fade;
+}
+.library .effect.zoom:before,
+.library .effect.iris:before {
+  animation-name: preview-zoom;
+}
+.library .effect.iris:before {
+  border-radius: 50%;
+}
+.library .effect.tear:before {
+  clip-path: polygon(0 0, 85% 0, 75% 27%, 97% 43%, 70% 61%, 83% 83%, 77% 100%, 0 100%);
+}
+.library .effect.cut:before {
+  animation-timing-function: steps(1);
+}
+.library .effect.wipe:before {
+  animation-name: preview-wipe;
+}
+.library .effect svg {
+  z-index: 1;
+}
+@keyframes preview-in {
+  0%,
+  10% {
+    transform: translateX(100%);
+  }
+  50%,
+  80% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+@keyframes preview-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50%,
+  75% {
+    opacity: 1;
+  }
+}
+@keyframes preview-zoom {
+  0%,
+  100% {
+    transform: scale(0);
+  }
+  50%,
+  75% {
+    transform: scale(1.6);
+  }
+}
+@keyframes preview-wipe {
+  0%,
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+  50%,
+  75% {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .library .effect:before {
+    animation: none;
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .editor .timeline-tools {
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .editor .timeline-tools > * {
+    flex-shrink: 0;
+  }
+  .editor .timeline-tools i {
+    display: none;
+  }
+  .editor .timeline-tools button {
+    width: 28px;
+  }
+  .editor .select-tools {
+    gap: 1px;
+  }
+  .editor .select-tools button:not(.ar-icon) {
+    width: 40px;
+  }
+  .editor .ar-monitorbar .ar-icon {
+    min-width: 24px;
+  }
+  .editor .ar-transport button {
+    min-height: 34px;
+  }
+}

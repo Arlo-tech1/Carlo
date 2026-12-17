@@ -4,10 +4,9 @@ import type { Clip, Layer, Plan } from '../src/plan.ts'
 import { clamp } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import type { Director } from './director.ts'
-import { Move } from 'lucide-react'
-
-type Point = { x: number; y: number }
-type Drag = { from: Point; size: Point; pointer: number }
+import { Move, RotateCw, Scaling } from 'lucide-react'
+type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
+type Drag = { box: DOMRect; pointer: number; mode: string; x: number; y: number }
 type Props = {
   plan: Plan
   selection: Layer
@@ -17,29 +16,53 @@ type Props = {
 }
 export function TitleMove({ plan, selection, director, frame, commit }: Props) {
   const drag = useRef<Drag | undefined>(undefined)
-  const [offset, move] = useState<Point>()
-  const { clip: c, scale, rotation } = selection
-  const x = offset?.x ?? selection.x,
-    y = offset?.y ?? selection.y
+  const [offset, move] = useState<Pose>()
+  const c = selection.clip,
+    { x, y, scale, rotation } = offset ?? selection
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
     e.preventDefault()
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = {
-      from: { x: e.clientX, y: e.clientY },
-      size: { x: box.width, y: box.height },
+      box,
+      x: e.clientX,
+      y: e.clientY,
+      mode: (e.target as Element).closest('[data-mode]')?.getAttribute('data-mode') || 'move',
       pointer: e.pointerId,
     }
   }
   function point(e: PointerEvent<HTMLDivElement>) {
-    const d = drag.current!
-    const axis = (name: 'x' | 'y', n: number) => {
-      const value = selection[name] + (n - d.from[name]) / d.size[name]
-      if (!e.altKey && Math.abs(value - 0.5) * d.size[name] < 5) return 0.5
-      return clamp(Math.round(value * 10000) / 10000, 0, 1)
+    const d = drag.current!,
+      box = d.box
+    const axis = (name: 'x' | 'y', n: number, size: number) => {
+      const v = selection[name] + (n - d[name]) / size
+      return !e.altKey && Math.abs(v - 0.5) * size < 5 ? 0.5 : clamp(Math.round(v * 10000) / 10000, 0, 1)
     }
-    return { x: axis('x', e.clientX), y: axis('y', e.clientY) }
+    const a = box.left + box.width * selection.x,
+      b = box.top + box.height * selection.y
+    const next = { x: selection.x, y: selection.y, rotation: selection.rotation, scale: selection.scale }
+    if (d.mode === 'rotate')
+      next.rotation = clamp(
+        Math.round(
+          selection.rotation +
+            (180 / Math.PI) * (Math.atan2(e.clientY - b, e.clientX - a) - Math.atan2(d.y - b, d.x - a)),
+        ),
+        -36000,
+        36000,
+      )
+    else if (d.mode === 'scale')
+      next.scale = clamp(
+        (selection.scale * Math.hypot(e.clientX - a, e.clientY - b)) /
+          Math.max(1, Math.hypot(d.x - a, d.y - b)),
+        0.01,
+        20,
+      )
+    else {
+      next.x = axis('x', e.clientX, box.width)
+      next.y = axis('y', e.clientY, box.height)
+    }
+    return next
   }
   function update(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
@@ -49,16 +72,36 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
   }
   function stop(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
-    const { from } = drag.current
-    const changed = Math.hypot(e.clientX - from.x, e.clientY - from.y) > 2
-    const next = point(e)
+    const d = drag.current,
+      next = point(e)
     drag.current = undefined
     move(undefined)
-    if (e.type === 'pointerup' && changed) commit(positionClip(c, frame, next.x, next.y))
-    else director.frame(frame)
+    if (e.type !== 'pointerup' || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 2) {
+      director.frame(frame)
+      return
+    }
+    if (d.mode === 'move') return commit(positionClip(c, frame, next.x, next.y))
+    const property = d.mode === 'scale' ? 'scale' : 'rotation',
+      value = next[property],
+      at = selection.at
+    if (!c.keys.some((k) => k.property === property)) commit({ ...c, [property]: value })
+    else
+      commit({
+        ...c,
+        keys: [
+          ...c.keys.filter((k) => k.property !== property || k.at !== at),
+          { at, property, value, ease: 'smooth' },
+        ],
+      })
   }
   const lines = (c.text ?? '').split('\n')
-  const width = Math.max(...lines.map((l) => l.length)) * (c.size * 0.74 + c.tracking)
+  const aspect = ((director.aspect(c.id) || plan.width / plan.height) * plan.height) / plan.width
+  const factor = c.fit === 'cover' ? Math.max(1, 1 / aspect) : Math.min(1, 1 / aspect)
+  const width =
+    c.kind === 'text'
+      ? (Math.max(...lines.map((l) => l.length)) * (c.size * 0.74 + c.tracking) + 20) / plan.width
+      : aspect * factor
+  const height = c.kind === 'text' ? (lines.length * c.size * 1.38) / plan.height : factor
   const progress = selection.intro
   const rise = c.animation === 'rise' ? ((1 - progress) ** 3 * c.size * scale) / plan.height : 0
   const slide = c.animation === 'slide' ? (1 - progress) ** 3 * 0.25 * scale : 0
@@ -68,13 +111,13 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
       {offset && y === 0.5 && <i className="center-guide horizontal" />}
       <div
         className="move-title"
-        title="Drag to position title"
-        aria-label="Position title"
+        title="Drag to position"
+        aria-label="Position layer"
         style={{
           left: (x - slide) * 100 + '%',
           top: (y + rise) * 100 + '%',
-          width: clamp(((width + 20) * scale) / plan.width, 0.07, 0.95) * 100 + '%',
-          height: clamp((lines.length * c.size * 1.38 * scale) / plan.height, 0.04, 1) * 100 + '%',
+          width: clamp(width * scale, 0.07, 0.93) * 100 + '%',
+          height: clamp(height * scale, 0.04, 0.88) * 100 + '%',
           transform: 'translate(-50%,-50%) rotate(' + rotation + 'deg)',
         }}
         onPointerDown={start}
@@ -84,6 +127,12 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
         onLostPointerCapture={stop}
       >
         <Move />
+        <i data-mode="rotate" title="Rotate">
+          <RotateCw />
+        </i>
+        <i data-mode="scale" title="Resize">
+          <Scaling />
+        </i>
       </div>
     </>
   )

@@ -46,6 +46,13 @@ async function snap(label: string) {
 try {
   const url = new URL(app.url)
   assert.equal((await fetch(url.origin + '/plan')).status, 403)
+  assert.equal((await fetch(app.url + 'source/other.mp4')).status, 404)
+  const source = await fetch(app.url + 'source/' + encodeURIComponent(plan.clips[0].src!), {
+    headers: { Range: 'bytes=0-31' },
+  })
+  assert.equal(source.status, 206)
+  assert.equal(source.headers.get('content-type'), 'video/mp4')
+  assert.equal((await source.arrayBuffer()).byteLength, 32)
   const post = (origin: string, p: unknown) =>
     fetch(app.url + 'render', {
       method: 'POST',
@@ -116,8 +123,8 @@ try {
     document.querySelectorAll('textarea')[1]?.value.startsWith('The water'),
   )
   await click('Layers')
-  await page.mouse.dblclick(box.x + box.width * 0.2, box.y + 36)
-  await click('Split layer')
+  await page.locator('.edit-block.video').first().click()
+  await click('Split clip')
   assert.equal(await page.locator('.ar-shot').count(), 4)
   await click('Undo')
   assert.equal(await page.locator('.ar-shot').count(), 3)

@@ -39,9 +39,9 @@ const save = async (name: string) => {
 }
 try {
   await page.goto(process.env.ARLO_URL || 'http://127.0.0.1:4279/')
-  await page.waitForSelector('canvas')
+  await page.waitForSelector('.ar-picture canvas')
   await page.waitForFunction(() => {
-    const c = document.querySelector('canvas')!
+    const c = document.querySelector<HTMLCanvasElement>('.ar-picture canvas')!
     return c.getContext('2d')!.getImageData(c.width / 2, c.height / 3, 1, 1).data[0] > 80
   })
   if (process.env.ARLO_SCREENSHOT) await page.screenshot({ path: process.env.ARLO_SCREENSHOT })
@@ -69,6 +69,7 @@ try {
   await page.getByText('Saved on device', { exact: true }).waitFor()
   await page.reload()
   await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 4)
+  await click('Output')
   await page.getByLabel('Format', { exact: true }).selectOption('png')
   await click('Export frame')
   await save('still.png')
@@ -120,13 +121,11 @@ try {
   })
   await page.reload()
   await click('Projects')
-  await page
-    .locator('dialog input[type=file]')
-    .setInputFiles({
-      name: 'broken.arlo',
-      mimeType: 'application/octet-stream',
-      buffer: Buffer.from('oops'),
-    })
+  await page.locator('dialog input[type=file]').setInputFiles({
+    name: 'broken.arlo',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('oops'),
+  })
   await page.locator('dialog [role=alert]').waitFor()
   await page.locator('dialog input[type=file]').setInputFiles(archive)
   await page.locator('header b').getByText('My film (restored)').waitFor()

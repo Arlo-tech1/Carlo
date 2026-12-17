@@ -1,6 +1,5 @@
+import { TitleMove } from './TitleMove.tsx'
 import type { Director } from './director.ts'
-import { Tracks } from './Tracks.tsx'
-import type { Editing } from './Tracks.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
   Play,
@@ -12,19 +11,18 @@ import {
   VolumeX,
   RefreshCw,
   Scan,
-  AudioLines,
   Film,
-  Captions,
-  Pointer,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
-import { duration, seconds, clamp } from '../src/plan.ts'
-import type { Plan } from '../src/plan.ts'
+import { duration, seconds, layer } from '../src/plan.ts'
+import type { Plan, Clip } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
-type Props = Editing & {
+type Props = {
   director?: Director
+  selected?: string
+  position: (c: Clip) => void
   movie?: Movie
   plan: Plan
   frame: number
@@ -33,24 +31,7 @@ type Props = Editing & {
   playback: { current: HTMLVideoElement | null }
   run: () => void
   busy: boolean
-  from: number
-  to: number
-  select: (s: string) => void
-}
-
-function Wave({ peaks }: { peaks: number[] }) {
-  const el = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const ctx = el.current!.getContext('2d')!
-    ctx.clearRect(0, 0, 960, 48)
-    ctx.fillStyle = '#63c9bd'
-    const step = 960 / peaks.length
-    peaks.forEach((v, i) => {
-      const h = Math.max(1, v * 45)
-      ctx.fillRect(step * i, 24 - h * 0.5, Math.max(1, step * 0.85), h)
-    })
-  }, [peaks])
-  return <canvas ref={el} aria-label="Mixed audio waveform" height="48" width="960" />
+  onPlay: (v: boolean) => void
 }
 export function Monitor({
   director,
@@ -62,20 +43,29 @@ export function Monitor({
   playback,
   run,
   busy,
-  from,
-  to,
-  select,
+  onPlay,
   selected,
-  edit,
-  error,
+  position,
 }: Props) {
   const [playing, play] = useState(false),
     [muted, mute] = useState(false),
     [guides, guide] = useState(false)
   const [failure, fail] = useState('')
   const area = useRef<HTMLDivElement>(null)
-  const count = duration(p),
-    at = (frame / count) * 100
+  const count = duration(p)
+  const title =
+    director &&
+    !playing &&
+    !busy &&
+    p.clips.find(
+      (c) =>
+        c.id === selected &&
+        c.kind === 'text' &&
+        !c.hidden &&
+        frame >= c.start &&
+        frame < c.start + c.frames,
+    )
+  useEffect(() => onPlay(playing), [playing, onPlay])
   const dirty = movie && movie.source !== p
   const screen = useRef<HTMLCanvasElement>(null)
   const current = useRef(frame)
@@ -123,20 +113,14 @@ export function Monitor({
     tick()
     return () => cancelAnimationFrame(id)
   }, [playing, p.rate, count, playback, update])
-  const segment = (start: number, n: number) => ({
-    left: (start / count) * 100 + '%',
-    width: (n / count) * 100 + '%',
-  })
-  const ticks = Array.from({ length: 8 }, (_, i) => Math.floor((count * i) / 8))
-  const clips = p.clips.filter((c) => c.kind === 'video' && !c.hidden)
   return (
     <div className="ar-work">
       <div className="ar-monitor">
         <div className="ar-monitorbar">
-          <h3>Preview</h3>
+          <h3>Player</h3>
           <span>
             {director
-              ? 'Live · ' + p.width + ' × ' + p.height
+              ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
               : movie
                 ? movie.width + ' × ' + movie.height
                 : 'Offline render'}
@@ -154,6 +138,9 @@ export function Monitor({
           </IconButton>
         </div>
         <div className="ar-screen" ref={area}>
+          <button className="exit-expanded" onClick={() => area.current?.classList.remove('expanded')}>
+            Close
+          </button>
           {movie || director ? (
             <div
               className="ar-picture"
@@ -194,6 +181,16 @@ export function Monitor({
                   />
                 )
               )}
+              {director && title && (
+                <TitleMove
+                  key={title.id + ':' + frame}
+                  plan={p}
+                  selection={layer(title, frame)}
+                  director={director}
+                  frame={frame}
+                  commit={position}
+                />
+              )}
               {guides && <div className="ar-guides" />}
             </div>
           ) : (
@@ -230,98 +227,16 @@ export function Monitor({
             </IconButton>
             <IconButton
               label="Fullscreen"
-              click={() => void area.current?.requestFullscreen()}
+              click={() => {
+                const el = area.current!
+                if (el.requestFullscreen)
+                  void el.requestFullscreen().catch(() => fail('Fullscreen unavailable'))
+                else el.classList.toggle('expanded')
+              }}
               disabled={!movie && !director}
             >
               <Maximize />
             </IconButton>
-          </div>
-        </div>
-      </div>
-      <div className="ar-timeline">
-        <div className="ar-row">
-          <h3>Timeline</h3>
-          <small>{count} frames</small>
-          <span className="ar-push" />
-          <small>
-            <Pointer size={12} /> Drag clips or edges · S splits · Delete removes
-          </small>
-        </div>
-        <Tracks plan={p} go={go} selected={selected} select={select} edit={edit} error={error} />
-        <div className="ar-tracks">
-          <div className="ar-heads">
-            <Film />
-            <Captions />
-            <AudioLines />
-          </div>
-          <div
-            className="ar-grid"
-            role="slider"
-            aria-label="Playhead"
-            tabIndex={0}
-            aria-valuemin={0}
-            aria-valuemax={count - 1}
-            aria-valuenow={frame}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return
-              e.currentTarget.setPointerCapture(e.pointerId)
-              const b = e.currentTarget.getBoundingClientRect()
-              go(Math.floor(clamp((e.clientX - b.left) / b.width) * count))
-            }}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                const b = e.currentTarget.getBoundingClientRect()
-                go(Math.floor(clamp((e.clientX - b.left) / b.width) * count))
-              }
-            }}
-            onDoubleClick={() => {
-              const c = clips.findLast((c) => c.start <= frame && frame < c.start + c.frames)
-              if (c) select(c.id)
-            }}
-          >
-            <div className="ar-ticks">
-              {ticks.map((n, i) => (
-                <span key={i}>
-                  {seconds(count, p.rate) >= 3600
-                    ? clock(n, p.rate).slice(0, 8)
-                    : clock(n, p.rate).slice(3, seconds(count, p.rate) < 60 ? 10 : 8)}
-                </span>
-              ))}
-            </div>
-            <div className="ar-track">
-              {clips.map((c) => (
-                <div className="ar-shot" style={segment(c.start, c.frames)} key={c.id}>
-                  {c.overlap > 0 && <i style={{ width: (c.overlap / c.frames) * 100 + '%' }} />}
-                  {c.id}
-                </div>
-              ))}
-            </div>
-            <div className="ar-track">
-              {p.captions.map((c, i) => (
-                <div key={i} className="ar-caption" style={segment(c.start, c.end - c.start)}>
-                  {c.text}
-                </div>
-              ))}
-            </div>
-            <div className="ar-track ar-audio">
-              {director ? (
-                p.clips
-                  .filter((c) => c.kind === 'audio')
-                  .map((c) => (
-                    <div className="audio-span" key={c.id} style={segment(c.start, c.frames)}>
-                      {c.id}
-                      {c.mute ? ' · Muted' : ''}
-                    </div>
-                  ))
-              ) : movie?.peaks.length ? (
-                <Wave peaks={movie.peaks} />
-              ) : (
-                <small>{movie ? 'No audio' : 'No preview'}</small>
-              )}
-            </div>
-            <div className="ar-excluded" style={segment(0, from)} />
-            <div className="ar-excluded" style={segment(to, count - to)} />
-            <div className="ar-needle" style={{ left: at + '%' }} />
           </div>
         </div>
       </div>

@@ -158,7 +158,7 @@ export class Director {
     }
     return m instanceof HTMLVideoElement ? m : undefined
   }
-  frame(n: number, canvas = this.canvas) {
+  frame(n: number, canvas = this.canvas, position?: { id: string; x: number; y: number }) {
     if (!this.evaluate || !this.plan || !canvas) return
     const p = this.plan,
       ctx = canvas.getContext('2d')!,
@@ -169,6 +169,10 @@ export class Director {
     ctx.fillStyle = p.background
     ctx.fillRect(0, 0, p.width, p.height)
     for (const l of layers) {
+      if (l.clip.id === position?.id) {
+        l.x = position.x
+        l.y = position.y
+      }
       const src = this.sync(l, p, seen)
       if (!l.clip.hidden && l.clip.kind !== 'audio') draw(ctx, l, p, src)
     }

@@ -4,6 +4,15 @@
 
 Choose **Projects** and **Create project** for an empty timeline or play the included Afterglow example. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
 
+### Work on the timeline
+
+- Choose **Media** to find a shot. Use **+** on a thumbnail to place a copy at the playhead or drag it to a time on the timeline. On smaller screens, **Media** opens below the player.
+- Drag the ruler to scrub. Use the zoom buttons for short edits and **Fit timeline** to see the full film. On a phone, use the slider below the zoomed tracks to pan.
+- Drag a clip or move either edge. **Snap** aligns to nearby cuts, captions and the playhead. Hold **Alt** for a precise adjustment. The button in a wide visual gap shifts the following shots left while keeping separate audio, text, overlays and captions in place. Zoom in to reveal the button in a short gap.
+- Click a caption to edit its words. Drag the sides to change its timing. **Split** and **Delete** act on the selected caption. Click a clip to resume cutting footage.
+- Select **Text** to add a title preset. Select a title on the timeline and drag it in the paused browser preview to position it. Choose **Transitions** to apply an entrance to the selected visual clip. Overlap the shots for a transition between them.
+- Use the eye and speaker icons beside a track to control visibility or audio. A video's own sound is controlled separately under **Layers**. Choose **Output** for export settings.
+
 The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.
 
 Use **Export** to record a video in real time. Leave the tab visible and use **Download** when it finishes. Browser codecs and device performance determine which formats work and whether any frames drop. For frame-accurate renders use the local FFmpeg workflow below.
@@ -20,7 +29,7 @@ npm run dev:web
 
 For a static build use `npm run build:web`. Vercel reads the root vercel.json and serves only extensions/render-kit/dist-web. It needs neither FFmpeg nor an API key. Use a development branch for preview deployments and keep main for releases.
 
-For browser tests set ARLO_BROWSER to a Chromium executable, install FFmpeg and FFprobe, then run `npm run demo:make` and `npm run test:web` after the web build. Run `npm test` for the local engine. Run `npm run demo:make`, `npm run build`, `npm run test:ui` and `node scripts/studio-test.ts` for the local workflow with FFmpeg and FFprobe.
+For browser tests set ARLO_BROWSER to a Chromium executable, install FFmpeg and FFprobe, then run `npm run demo:make` and `npm run test:web` after the web build. Run `node scripts/timeline-test.ts` for timeline and touch controls. Run `npm test` for the local engine. Run `npm run demo:make`, `npm run build`, `npm run test:ui` and `node scripts/studio-test.ts` for the local workflow with FFmpeg and FFprobe.
 
 ## Start the local editor on Windows
 

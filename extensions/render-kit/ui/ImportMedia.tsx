@@ -1,6 +1,6 @@
 import { browserBuild, ingest } from './browserStorage.ts'
-import { useRef, useState } from 'react'
-import { Import } from 'lucide-react'
+import { useRef, useState, useEffect } from 'react'
+import { Plus } from 'lucide-react'
 import { parsePlan, frames } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 export function ImportMedia({
@@ -75,8 +75,23 @@ export function ImportMedia({
       set('')
     }
   }
+  useEffect(() => {
+    function drop(e: DragEvent) {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      e.preventDefault()
+      if (e.type === 'drop' && !document.querySelector('dialog[open],main[inert]'))
+        void load(Array.from(e.dataTransfer.files))
+    }
+    window.addEventListener('dragover', drop)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', drop)
+      window.removeEventListener('drop', drop)
+    }
+  })
   return (
     <button
+      className="import-main"
       title={
         browserBuild
           ? 'Import into this browser. Videos append, other layers start at the playhead.'
@@ -92,7 +107,7 @@ export function ImportMedia({
         el.click()
       }}
     >
-      <Import />
+      <Plus />
       {status || 'Import media'}
     </button>
   )

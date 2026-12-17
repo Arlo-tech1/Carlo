@@ -1,3 +1,4 @@
+import { localFile } from './media.ts'
 import { importMedia, snapshot } from './workspace.ts'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -20,6 +21,16 @@ const mimes: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
   '.mp4': 'video/mp4',
   '.mov': 'video/quicktime',
   '.webm': 'video/webm',
@@ -149,10 +160,21 @@ export async function review(initial: Plan, root: string, port = 0) {
         const { id, status, progress, error, result } = task
         return json({ id, status, progress, error, result })
       }
-      if (path.startsWith('media/')) {
-        const task = tasks.get(path.slice(6))
-        if (!task || task.status !== 'done') return json({ error: 'Render unavailable' }, 404)
-        const size = task.result!.bytes
+      if (path.startsWith('media/') || path.startsWith('source/')) {
+        let file: string, size: number
+        if (path.startsWith('source/')) {
+          const src = decodeURIComponent(path.slice(7))
+          const ext = extname(src).toLowerCase()
+          if (!sources.has(src) || !mimes[ext]?.match(/^(image|video|audio)\//))
+            return json({ error: 'Unknown media' }, 404)
+          file = await localFile(root, src)
+          size = (await stat(file)).size
+        } else {
+          const task = tasks.get(path.slice(6))
+          if (!task || task.status !== 'done') return json({ error: 'Render unavailable' }, 404)
+          file = task.file
+          size = task.result!.bytes
+        }
         const header = req.headers.range
         const m = header?.match(/^bytes=(\d+)-(\d*)$/)
         const start = Number(m?.[1] || 0),
@@ -163,7 +185,7 @@ export async function review(initial: Plan, root: string, port = 0) {
           return
         }
         res.writeHead(m ? 206 : 200, {
-          'Content-Type': mimes[extname(task.file)],
+          'Content-Type': mimes[extname(file).toLowerCase()],
           'Accept-Ranges': 'bytes',
           'Content-Length': end - start + 1,
           ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
@@ -172,7 +194,7 @@ export async function review(initial: Plan, root: string, port = 0) {
           res.end()
           return
         }
-        await pipeline(createReadStream(task.file, { start, end }), res)
+        await pipeline(createReadStream(file, { start, end }), res)
         return
       }
       const name = path || 'index.html'

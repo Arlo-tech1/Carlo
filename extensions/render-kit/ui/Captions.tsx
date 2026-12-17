@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { splitCue } from './timeline.ts'
+import { useRef, useEffect, useState } from 'react'
 import { Plus, Scissors, Trash2, Upload, Merge } from 'lucide-react'
 import { Field, Select, Switch, IconButton, download } from './Controls.tsx'
 import type { Plan, Cue } from '../src/plan.ts'
@@ -13,6 +14,7 @@ export type Inspector = {
   error: (e: string) => void
 }
 export function Captions({
+  focusCue,
   plan: p,
   edit,
   frame,
@@ -21,12 +23,24 @@ export function Captions({
   from,
   to,
   name,
-}: Inspector & { from: number; to: number; name: string }) {
+}: Inspector & { focusCue?: { index: number }; from: number; to: number; name: string }) {
   const cues = p.captions,
     length = duration(p)
   const file = useRef<HTMLInputElement>(null)
   const [search, filter] = useState('')
   const [shift, setShift] = useState(0)
+  useEffect(() => {
+    if (!focusCue) return
+    filter('')
+    const id = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Cue ' + (focusCue.index + 1) + '"]',
+      )
+      el?.scrollIntoView({ block: 'nearest' })
+      el?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [focusCue])
   function update(i: number, patch: Partial<Cue>) {
     edit({ captions: cues.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
   }
@@ -44,21 +58,8 @@ export function Captions({
     filter('')
   }
   function split(i: number) {
-    const c = cues[i],
-      words = c.text.split(/\s+/)
-    if (words.length < 2 || frame <= c.start || frame >= c.end) return
-    const at = Math.max(
-      1,
-      Math.min(words.length - 1, Math.round((words.length * (frame - c.start)) / (c.end - c.start))),
-    )
-    edit({
-      captions: cues.toSpliced(
-        i,
-        1,
-        { ...c, end: frame, text: words.slice(0, at).join(' ') },
-        { ...c, start: frame, text: words.slice(at).join(' ') },
-      ),
-    })
+    const pair = splitCue(cues[i], frame)
+    if (pair) edit({ captions: cues.toSpliced(i, 1, ...pair) })
   }
   return (
     <>

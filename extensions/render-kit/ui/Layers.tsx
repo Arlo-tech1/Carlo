@@ -1,7 +1,18 @@
+import { positionClip } from './timeline.ts'
 import { changeLayer } from '../src/edits.ts'
 import type { Operation } from '../src/edits.ts'
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Diamond, Plus, Trash2, Copy, Scissors, Type } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Diamond,
+  Plus,
+  RotateCcw,
+  ChevronDown,
+  Scaling,
+  Palette,
+  Trash2,
+} from 'lucide-react'
 import type { Inspector } from './Captions.tsx'
 import type { Clip, Property } from '../src/plan.ts'
 import { properties, animations, easings, effects, channels } from '../src/plan.ts'
@@ -52,6 +63,76 @@ export function Layers({
   const allowed = properties.filter((k) => (k === 'volume' ? audio : visual))
   const channel = allowed.includes(prop) ? prop : allowed[0]
   const sorted = c.keys.filter((k) => k.property === channel).sort((a, b) => a.at - b.at)
+  function slider(
+    key: 'scale' | 'opacity' | 'brightness' | 'contrast' | 'saturation',
+    label: string,
+    max: number,
+  ) {
+    const anim = key === 'scale' || key === 'opacity' ? key : null
+    const keyed = anim && c.keys.some((k) => k.property === anim)
+    const v = anim && keyed ? channels(c)(anim, at) : c[key]
+    const apply = (value: number) => {
+      if (anim && keyed && inside) {
+        const existing = c.keys.find((k) => k.property === anim && k.at === at)
+        update({
+          keys: existing
+            ? c.keys.map((k) => (k === existing ? { ...k, value } : k))
+            : [...c.keys, { at, property: anim, value, ease: 'smooth' }],
+        })
+      } else update({ [key]: value })
+    }
+    const min = key === 'scale' ? 1 : 0
+    const hi = Math.max(max, Math.ceil(v * 100))
+    return (
+      <div className="control-line">
+        <label htmlFor={'slide-' + key}>
+          {label}
+          {keyed && (
+            <Diamond size={10} fill="currentColor">
+              <title>Keyframed</title>
+            </Diamond>
+          )}
+        </label>
+        <input
+          id={'slide-' + key}
+          type="range"
+          min={min}
+          max={hi}
+          value={Math.round(v * 100)}
+          disabled={!!keyed && !inside}
+          style={{ '--pct': ((v * 100 - min) / (hi - min)) * 100 + '%' } as React.CSSProperties}
+          onDoubleClick={() => {
+            if (!keyed || inside) apply(1)
+          }}
+          onChange={(e) => apply(Number(e.target.value) / 100)}
+        />
+        <div className="value-percent">
+          <Field
+            label={label + ' percentage'}
+            min={min}
+            max={key === 'scale' ? 2000 : max}
+            value={Math.round(v * 100)}
+            set={(v) => {
+              if (!keyed || inside) apply(v / 100)
+            }}
+          />
+          <span>%</span>
+        </div>
+      </div>
+    )
+  }
+  const position = channels(c)
+  function setPosition(axis: 'x' | 'y', v: number) {
+    if (!inside) return update({ [axis]: v / 100 })
+    update(
+      positionClip(
+        c,
+        frame,
+        axis === 'x' ? v / 100 : position('x', at),
+        axis === 'y' ? v / 100 : position('y', at),
+      ),
+    )
+  }
   const field = (k: Property, label: string) => (
     <Field
       label={label}
@@ -66,7 +147,7 @@ export function Layers({
     <>
       <section>
         <Select
-          label="Layer · front to back"
+          label="Selected layer"
           choices={p.clips.map((c) => c.id).reverse()}
           value={c.id}
           names={p.clips.map((c) => c.id).reverse()}
@@ -75,65 +156,6 @@ export function Layers({
             seek(p.clips.find((t) => t.id === id)!.start)
           }}
         />
-        <div className="ar-row">
-          <small>{c.frames} fr</small>
-          <span className="ar-push" />
-          <IconButton
-            label="Add title at playhead"
-            click={() => perform({ type: 'title', at: frame, text: 'New title' })}
-          >
-            <Type />
-          </IconButton>
-          <IconButton
-            label="Split layer"
-            disabled={!inside || frame === c.start}
-            click={() => perform({ type: 'split', at: frame })}
-          >
-            <Scissors />
-          </IconButton>
-          <IconButton label="Duplicate layer" click={() => perform({ type: 'duplicate' })}>
-            <Copy />
-          </IconButton>
-          <IconButton
-            label="Delete layer"
-            disabled={p.clips.length === 1}
-            click={() => perform({ type: 'delete' })}
-          >
-            <Trash2 />
-          </IconButton>
-          <IconButton label="Bring forward" disabled={i === p.clips.length - 1} click={() => move(1)}>
-            <ArrowUp />
-          </IconButton>
-          <IconButton label="Send backward" disabled={!i} click={() => move(-1)}>
-            <ArrowDown />
-          </IconButton>
-        </div>
-        {visual && <Switch label="Show layer" on={!c.hidden} set={(v) => update({ hidden: !v })} />}
-        <div className="ar-row">
-          <Field
-            label="Start · frame"
-            value={c.start}
-            set={(start) => perform({ type: 'move', start })}
-          />
-          <button disabled={!c.head && !c.tail} onClick={() => perform({ type: 'restore' })}>
-            Restore edges
-          </button>
-        </div>
-        <div className="ar-row">
-          <button
-            disabled={!inside || frame === c.start}
-            onClick={() => perform({ type: 'trim', from: frame, to: c.start + c.frames })}
-          >
-            Trim to in
-          </button>
-          <button
-            disabled={!inside || frame + 1 === c.start + c.frames}
-            onClick={() => perform({ type: 'trim', from: c.start, to: frame + 1 })}
-          >
-            Trim to out
-          </button>
-        </div>
-        {c.src && <small>{c.src}</small>}
         {c.kind === 'text' && (
           <>
             <textarea
@@ -168,40 +190,75 @@ export function Layers({
       </section>
       {visual && (
         <section>
-          <h3>Transform</h3>
           <div className="ar-row">
-            {field('x', 'X · ratio')}
-            {field('y', 'Y · ratio')}
+            <h3>
+              <Scaling />
+              Transform
+            </h3>
+            <span className="ar-push" />
+            <IconButton
+              label="Reset transform and motion keys"
+              click={() =>
+                update({
+                  x: 0.5,
+                  y: 0.5,
+                  scale: 1,
+                  rotation: 0,
+                  opacity: 1,
+                  keys: c.keys.filter((k) => k.property === 'volume'),
+                })
+              }
+            >
+              <RotateCcw />
+            </IconButton>
           </div>
-          <div className="ar-row">
-            {field('scale', 'Scale')}
+          {slider('scale', 'Scale', 300)}
+          {slider('opacity', 'Opacity', 100)}
+          <div className="ar-row positions">
+            <Field
+              label="Position X"
+              min={-400}
+              max={500}
+              step={0.1}
+              value={position('x', at) * 100}
+              set={(v) => setPosition('x', v)}
+            />
+            <Field
+              label="Position Y"
+              min={-400}
+              max={500}
+              step={0.1}
+              value={position('y', at) * 100}
+              set={(v) => setPosition('y', v)}
+            />
             {field('rotation', 'Rotation °')}
-          </div>
-          <div className="ar-row">
-            {field('opacity', 'Opacity')}
-            {c.kind !== 'text' && (
-              <Select
-                label="Fit"
-                choices={['contain', 'cover']}
-                value={c.fit}
-                set={(fit) => update({ fit })}
-              />
-            )}
           </div>
           {c.kind !== 'text' && (
             <>
               <div className="ar-row">
-                {(['brightness', 'contrast', 'saturation'] as const).map((k) => (
-                  <Field
-                    key={k}
-                    label={k[0].toUpperCase() + k.slice(1)}
-                    value={c[k]}
-                    step={0.05}
-                    max={3}
-                    set={(v) => update({ [k]: v })}
-                  />
-                ))}
+                <Select
+                  label="Fit"
+                  choices={['contain', 'cover']}
+                  value={c.fit}
+                  set={(fit) => update({ fit })}
+                />
               </div>
+              <div className="ar-row">
+                <h3>
+                  <Palette />
+                  Adjust
+                </h3>
+                <span className="ar-push" />
+                <IconButton
+                  label="Reset color"
+                  click={() => update({ brightness: 1, contrast: 1, saturation: 1 })}
+                >
+                  <RotateCcw />
+                </IconButton>
+              </div>
+              {slider('brightness', 'Brightness', 300)}
+              {slider('contrast', 'Contrast', 300)}
+              {slider('saturation', 'Saturation', 300)}
               {c.frames >= 2 && (
                 <div className="ar-row">
                   <Select
@@ -262,6 +319,49 @@ export function Layers({
           </div>
         </section>
       )}
+      <section>
+        <details className="timing">
+          <summary>
+            Timing &amp; layer order
+            <ChevronDown size={14} />
+          </summary>
+          <div className="ar-row">
+            <small>{c.frames} frames</small>
+            <span className="ar-push" />
+            <IconButton label="Bring forward" disabled={i === p.clips.length - 1} click={() => move(1)}>
+              <ArrowUp />
+            </IconButton>
+            <IconButton label="Send backward" disabled={!i} click={() => move(-1)}>
+              <ArrowDown />
+            </IconButton>
+          </div>
+          {visual && <Switch label="Show layer" on={!c.hidden} set={(v) => update({ hidden: !v })} />}
+          <div className="ar-row">
+            <Field
+              label="Start · frame"
+              value={c.start}
+              set={(start) => perform({ type: 'move', start })}
+            />
+            <button disabled={!c.head && !c.tail} onClick={() => perform({ type: 'restore' })}>
+              Restore edges
+            </button>
+          </div>
+          <div className="ar-row">
+            <button
+              disabled={!inside || frame === c.start}
+              onClick={() => perform({ type: 'trim', from: frame, to: c.start + c.frames })}
+            >
+              Trim to in
+            </button>
+            <button
+              disabled={!inside || frame + 1 === c.start + c.frames}
+              onClick={() => perform({ type: 'trim', from: c.start, to: frame + 1 })}
+            >
+              Trim to out
+            </button>
+          </div>
+        </details>
+      </section>
       <section>
         <h3>
           <Diamond size={14} /> Keyframes

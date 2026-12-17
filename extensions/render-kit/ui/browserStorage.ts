@@ -45,12 +45,26 @@ export async function projects() {
     }
   })
 }
+// The player and media bin can request the same asset during the same render.
+const pending = new Map<string, Promise<string>>()
 export async function address(src: string) {
-  if (!addresses.has(src)) {
-    const f = fixtures.has(src) ? await fixture(src) : await store<File>('asset/' + src)
-    if (!f) throw Error('Missing media. Open this project in the original browser.')
-    if (!addresses.has(src)) addresses.set(src, URL.createObjectURL(f))
+  const existing = addresses.get(src)
+  if (existing) return existing
+  let request = pending.get(src)
+  if (!request) {
+    request = loadSource(src)
+    pending.set(src, request)
   }
+  try {
+    return await request
+  } finally {
+    if (pending.get(src) === request) pending.delete(src)
+  }
+}
+async function loadSource(src: string) {
+  const f = fixtures.has(src) ? await fixture(src) : await store<File>('asset/' + src)
+  if (!f) throw Error('Missing media. Open this project in the original browser.')
+  if (!addresses.has(src)) addresses.set(src, URL.createObjectURL(f))
   return addresses.get(src)!
 }
 export function releaseFiles() {

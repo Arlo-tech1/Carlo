@@ -1,28 +1,35 @@
+import { Library } from './Library.tsx'
+import { Tracks } from './Tracks.tsx'
+import { usePreviews } from './previews.ts'
+import type { Operation } from '../src/edits.ts'
+import { splitCue } from './timeline.ts'
 import { browserBuild, saveDraft } from './browserStorage.ts'
 import { Director } from './director.ts'
-import { FolderOpen } from 'lucide-react'
 import { ImportMedia } from './ImportMedia.tsx'
 import { changeLayer } from '../src/edits.ts'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
+  Keyboard,
+  FolderCheck,
+  PanelLeft,
+  Pencil,
+  Plus,
+  FolderOpen,
   Captions as CC,
   SlidersHorizontal,
   Layers as Stack,
-  Undo2,
-  Redo2,
   Save,
   ArrowUpFromLine,
   CheckCircle2,
   Download,
   X,
-  ChevronRight,
   Film,
   Volume2,
   Scissors,
   Image,
 } from 'lucide-react'
 import { dimensions, duration, seconds, parsePlan, optionsSchema, clamp } from '../src/plan.ts'
-import type { Settings, Plan } from '../src/plan.ts'
+import type { Settings, Plan, Clip } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
 import { clock } from '../src/subtitles.ts'
 import { Monitor } from './Monitor.tsx'
@@ -38,8 +45,8 @@ type Job = {
   error?: string
 }
 type Output = { href: string; file: string; summary: string; source: Plan }
-const tabs = ['Output', 'Layers', 'Captions'] as const
-const icons = [SlidersHorizontal, Stack, CC]
+const tabs = ['Layers', 'Captions', 'Output'] as const
+const icons = [Stack, CC, SlidersHorizontal]
 const clean = (s: string) => s.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Composition'
 export function Panel({
   initial,
@@ -63,9 +70,15 @@ export function Panel({
     : ['mp4', 'mov', 'webm', 'png']
 
   const [p, setPlan] = useState(initial)
+  const previews = usePreviews(p)
+  const [playing, setPlaying] = useState(false)
+  const [drawer, toggle] = useState(false)
+  const [naming, nameMode] = useState(false)
+  const [focusCue, focus] = useState<{ index: number; typing: boolean }>()
+  const help = useRef<HTMLDialogElement>(null)
   const [past, history] = useState<Plan[]>([]),
     [future, ahead] = useState<Plan[]>([])
-  const [tab, choose] = useState<(typeof tabs)[number]>('Output')
+  const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
   const [selected, select] = useState(p.clips[0].id)
   useEffect(() => {
     if (!p.clips.some((c) => c.id === selected)) select(p.clips[0].id)
@@ -93,10 +106,10 @@ export function Panel({
   }, [count])
   const lastChange = useRef({ field: null as Element | null, time: 0 })
   const go = useCallback(
-    (n: number) => {
+    (n: number, limit = count) => {
       const v = player.current
       director?.pause()
-      n = clamp(n, 0, count - 1)
+      n = clamp(n, 0, limit - 1)
       if (v) {
         v.pause()
         v.currentTime = seconds(n + 0.01, p.rate)
@@ -106,6 +119,7 @@ export function Panel({
     [p.rate, count],
   )
   function edit(changes: Partial<Plan>) {
+    if (changes.captions && changes.captions.length !== p.captions.length) focus(undefined)
     player.current?.pause()
     director?.pause()
     const field = document.activeElement,
@@ -113,7 +127,7 @@ export function Panel({
     if (
       field !== lastChange.current.field ||
       now - lastChange.current.time > 600 ||
-      field?.tagName !== 'TEXTAREA'
+      (field?.tagName !== 'TEXTAREA' && !(field instanceof HTMLInputElement && field.type === 'range'))
     )
       history((old) => [...old.slice(-79), p])
     lastChange.current = { time: now, field }
@@ -122,6 +136,7 @@ export function Panel({
     error('')
   }
   function undo() {
+    focus(undefined)
     lastChange.current.field = null
     if (past.length) {
       ahead([p, ...future])
@@ -131,6 +146,7 @@ export function Panel({
     }
   }
   function redo() {
+    focus(undefined)
     lastChange.current.field = null
     if (future.length) {
       history([...past, p])
@@ -216,7 +232,10 @@ export function Panel({
     show(undefined)
     player.current?.pause()
     director?.pause()
-    if (!preview) result(undefined)
+    if (!preview) {
+      result(undefined)
+      choose('Output')
+    }
     try {
       if (director) {
         const ctl = (cancel.current = new AbortController())
@@ -342,9 +361,23 @@ export function Panel({
       void stop()
     }
   }, [])
+  const cueIndex =
+    tab === 'Captions' && focusCue && p.captions[focusCue.index] ? focusCue.index : undefined
+  function timelineAction(op: Operation) {
+    if (cueIndex === undefined) {
+      perform(op)
+      return
+    }
+    if (op.type === 'delete') edit({ captions: p.captions.toSpliced(cueIndex, 1) })
+    if (op.type === 'split') {
+      const pair = splitCue(p.captions[cueIndex], frame)
+      if (pair) edit({ captions: p.captions.toSpliced(cueIndex, 1, ...pair) })
+    }
+  }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') toggle(false)
       if (director && active) {
         if (e.key === 'Escape') void stop()
         return
@@ -361,17 +394,7 @@ export function Panel({
         else undo()
       } else if (e.key.toLowerCase() === 's' || e.key === 'Delete') {
         e.preventDefault()
-        try {
-          const next = changeLayer(
-            p,
-            selected,
-            e.key === 'Delete' ? { type: 'delete' } : { type: 'split', at: frame },
-          )
-          edit({ clips: next.plan.clips })
-          select(next.selected)
-        } catch {
-          error('Select a valid clip and check the playhead and caption range.')
-        }
+        timelineAction(e.key === 'Delete' ? { type: 'delete' } : { type: 'split', at: frame })
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault()
         go(frame + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1))
@@ -391,6 +414,79 @@ export function Panel({
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   })
+  function pick(id: string) {
+    select(id)
+    focus(undefined)
+    choose('Layers')
+    toggle(false)
+  }
+  function perform(op: Operation, style?: Clip['animation']) {
+    try {
+      const next = changeLayer(p, selected, op)
+      if (style) {
+        const added = next.plan.clips.find((c) => c.id === next.selected)!
+        added.animation = style
+        if (style === 'none') added.intro = 0
+        if (style === 'tracking') added.tracking = 6
+      }
+      edit({ clips: next.plan.clips })
+      pick(next.selected)
+      if (op.type === 'duplicate')
+        go(next.plan.clips.find((c) => c.id === next.selected)!.start, duration(next.plan))
+      if (op.type === 'title') {
+        const title = next.plan.clips.find((c) => c.id === next.selected)!
+        go(title.start + Math.min(title.frames - 1, title.intro))
+      }
+      if (op.type === 'title')
+        requestAnimationFrame(() => {
+          const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title text"]')
+          el?.focus()
+          el?.select()
+        })
+    } catch {
+      error(
+        op.type === 'split'
+          ? 'Place the playhead inside the selected clip.'
+          : 'Keep at least one layer and check that the captions fit the new duration.',
+      )
+    }
+  }
+  function insert(c: Clip, n: number) {
+    try {
+      const next = changeLayer(p, c.id, { type: 'duplicate' })
+      const layers = next.plan.clips
+      const copy = layers.splice(
+        layers.findIndex((item) => item.id === next.selected),
+        1,
+      )[0]
+      layers.push({
+        ...copy,
+        start: n,
+        frames: c.head + c.frames + c.tail,
+        head: 0,
+        tail: 0,
+        hidden: false,
+      })
+      edit({ clips: parsePlan({ ...p, clips: layers }).clips })
+      pick(copy.id)
+      go(n)
+    } catch {
+      error('Check your captions and text before adding a clip.')
+    }
+  }
+  function transition(effect: Clip['transition']) {
+    const c = p.clips.find((v) => v.id === selected)
+    if (!c) return
+    const span = Math.min(c.frames, Math.round((p.rate.num / p.rate.den) * 0.5))
+    const overlap = effect === 'cut' ? 0 : Math.max(2, c.overlap || span)
+    if (c.head && effect !== 'cut') {
+      error('Restore the start edge before adding a new entrance.')
+      return
+    }
+    edit({ clips: p.clips.map((v) => (v === c ? { ...c, transition: effect, overlap } : v)) })
+    pick(c.id)
+    go(c.start + Math.min(c.frames - 1, Math.floor(overlap / 2)))
+  }
   const props = { plan: p, edit, frame, seek: go, error }
   const fps = +(p.rate.num / p.rate.den).toFixed(3)
   function setWidth(w: number) {
@@ -399,7 +495,10 @@ export function Panel({
     localStorage.setItem('arlo-review-width', String(n))
   }
   return (
-    <div className="arlo" style={{ '--sidebar': width + 'px' } as React.CSSProperties}>
+    <div
+      className={'arlo editor' + (drawer ? ' drawer-open' : '')}
+      style={{ '--sidebar': width + 'px' } as React.CSSProperties}
+    >
       <header inert={!!director && !!active}>
         <svg viewBox="0 0 36 32" width="31" height="29" aria-hidden="true">
           <path d="M1 30 16 2h7L9 30Z" fill="#baaaff" />
@@ -411,58 +510,111 @@ export function Panel({
           <button
             disabled={!!active || saved === 'Saving…'}
             className="project-chooser"
+            aria-label="Projects"
+            title="Projects"
             onClick={() => {
               director?.pause()
               manage(p)
             }}
           >
             <FolderOpen />
-            Projects
+            <span>Projects</span>
           </button>
         )}
         <i />
-        <span className="ar-crumb">{director ? 'Web preview' : 'Studio'}</span>
-        <ChevronRight size={14} />
-        <b>{p.name}</b>
-        <small className="draft-status">{saved}</small>
-        <ImportMedia
-          plan={p}
-          frame={frame}
-          endpoint={endpoint}
-          fail={error}
-          commit={(next, id) => {
-            player.current?.pause()
-            director?.pause()
-            edit(next)
-            select(id)
-            choose('Layers')
-            update(next.clips.find((c) => c.id === id)!.start)
-          }}
-        />
+        {naming ? (
+          <input
+            className="project-name"
+            aria-label="Project name"
+            maxLength={180}
+            autoFocus
+            defaultValue={p.name}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                e.currentTarget.value = p.name
+                nameMode(false)
+              }
+            }}
+            onBlur={(e) => {
+              const value = e.target.value.trim()
+              if (value && value !== p.name) {
+                edit({ name: value })
+                rename(clean(value))
+              }
+              nameMode(false)
+            }}
+          />
+        ) : (
+          <button className="project-name" title="Rename project" onClick={() => nameMode(true)}>
+            <b>{p.name}</b>
+            <Pencil />
+          </button>
+        )}
+        <small className="draft-status">
+          <FolderCheck size={14} />
+          {saved}
+        </small>
         <span className="ar-push" />
-        <IconButton label="Undo" disabled={!past.length} click={undo}>
-          <Undo2 />
+        <IconButton label="Keyboard shortcuts" click={() => help.current?.showModal()}>
+          <Keyboard />
         </IconButton>
-        <IconButton label="Redo" disabled={!future.length} click={redo}>
-          <Redo2 />
-        </IconButton>
-        <i />
-        <button onClick={copy}>
+        <button
+          className="save-plan"
+          title="Download project settings"
+          aria-label="Save plan"
+          onClick={copy}
+        >
           <Save />
-          Save plan
+          <span>Save plan</span>
         </button>
-        <button className="ar-primary" disabled={!!active} onClick={() => void run()}>
+        <button
+          className="ar-primary"
+          disabled={!!active}
+          onClick={() => {
+            toggle(false)
+            choose('Output')
+            void run()
+          }}
+        >
           <ArrowUpFromLine />
           {png ? 'Export frame' : 'Export'}
         </button>
       </header>
       <main inert={!!director && !!active}>
+        <Library
+          selected={selected}
+          select={(c) => {
+            pick(c.id)
+            go(c.start)
+          }}
+          plan={p}
+          previews={previews}
+          add={(c) => insert(c, frame)}
+          title={(style) => perform({ type: 'title', at: frame, text: 'New title' }, style)}
+          transition={transition}
+          close={() => toggle(false)}
+        >
+          <ImportMedia
+            plan={p}
+            frame={frame}
+            endpoint={endpoint}
+            fail={error}
+            commit={(next, id) => {
+              player.current?.pause()
+              director?.pause()
+              edit(next)
+              pick(id)
+              update(next.clips.find((c) => c.id === id)!.start)
+            }}
+          />
+        </Library>
         <Monitor
           director={director}
           movie={movie}
-          selected={selected}
-          edit={edit}
-          error={error}
+          onPlay={setPlaying}
+          selected={tab === 'Layers' ? selected : undefined}
+          position={(clip) => edit({ clips: p.clips.map((c) => (c.id === clip.id ? clip : c)) })}
           plan={p}
           frame={frame}
           update={update}
@@ -470,12 +622,6 @@ export function Panel({
           playback={player}
           busy={!!active}
           run={() => void run(true)}
-          from={png ? frame : from}
-          to={png ? frame + 1 : to}
-          select={(s) => {
-            select(s)
-            choose('Layers')
-          }}
         />
         <div
           className="ar-grip"
@@ -489,6 +635,10 @@ export function Panel({
         />
         <aside>
           <nav>
+            <button className="lib-toggle" onClick={() => toggle(!drawer)} aria-label="Media library">
+              <PanelLeft />
+              Media
+            </button>
             {tabs.map((t, i) => {
               const Icon = icons[i]
               return (
@@ -496,6 +646,8 @@ export function Panel({
                   key={t}
                   aria-pressed={t === tab}
                   onClick={() => {
+                    toggle(false)
+                    focus(undefined)
                     if (
                       t === 'Layers' &&
                       tab !== 'Layers' &&
@@ -506,7 +658,7 @@ export function Panel({
                       const shot = p.clips.findLast(
                         (c) =>
                           !c.hidden &&
-                          c.kind === 'video' &&
+                          (c.kind === 'video' || c.kind === 'image') &&
                           c.start <= frame &&
                           c.start + c.frames > frame,
                       )
@@ -662,7 +814,13 @@ export function Panel({
             ) : tab === 'Layers' ? (
               <Layers {...props} selected={selected} select={select} />
             ) : (
-              <Captions {...props} name={clean(name)} from={from} to={to} />
+              <Captions
+                focusCue={focusCue?.typing ? focusCue : undefined}
+                {...props}
+                name={clean(name)}
+                from={from}
+                to={to}
+              />
             )}
           </div>
           {issue && (
@@ -718,14 +876,80 @@ export function Panel({
             </div>
           ) : (
             <div className="ar-summary">
-              {png ? <Image /> : <Film />}
-              <strong>{png ? 'Frame ' + frame : clock(to - from, p.rate)}</strong>
-              <span className="ar-push" />
-              <span>{png ? 'PNG' : to - from + ' frames · ' + format.toUpperCase()}</span>
+              {tab === 'Layers' ? (
+                <>
+                  <button
+                    className="quick-title"
+                    onClick={() => perform({ type: 'title', at: frame, text: 'New title' })}
+                  >
+                    <Plus />
+                    Add text
+                  </button>
+                  <span className="ar-push" />
+                  <small>{p.clips.length} layers</small>
+                </>
+              ) : (
+                <>
+                  {png ? <Image /> : <Film />}
+                  <strong>{png ? 'Frame ' + frame : clock(to - from, p.rate)}</strong>
+                  <span className="ar-push" />
+                  <span>{png ? 'PNG' : to - from + ' frames · ' + format.toUpperCase()}</span>
+                </>
+              )}
             </div>
           )}
         </aside>
+        <Tracks
+          plan={p}
+          frame={frame}
+          go={go}
+          edit={edit}
+          select={pick}
+          selected={selected}
+          error={error}
+          playing={playing}
+          previews={previews}
+          peaks={movie?.peaks}
+          from={png ? frame : from}
+          to={png ? frame + 1 : to}
+          undo={past.length ? undo : undefined}
+          redo={future.length ? redo : undefined}
+          action={timelineAction}
+          insert={insert}
+          cueIndex={cueIndex}
+          cue={(index, typing = true) => {
+            toggle(false)
+            choose('Captions')
+            focus({ index, typing })
+          }}
+        />
       </main>
+      <dialog className="shortcuts" ref={help}>
+        <div className="ar-row">
+          <h3>Keyboard shortcuts</h3>
+          <span className="ar-push" />
+          <IconButton label="Close shortcuts" click={() => help.current?.close()}>
+            <X />
+          </IconButton>
+        </div>
+        {[
+          ['Play or pause', 'Space'],
+          ['Split selected clip', 'S'],
+          ['Delete selected clip', 'Delete'],
+          ['Step one frame', '←   →'],
+          ['Step ten frames', 'Shift + ←   →'],
+          ['Undo / redo', 'Ctrl + Z / Y'],
+          ['Save plan', 'Ctrl + S'],
+          ['Export', 'Ctrl + E'],
+          ['Bypass snapping', 'Alt + drag'],
+        ].map(([label, key]) => (
+          <div className="ar-row" key={label}>
+            {label}
+            <span className="ar-push" />
+            <kbd>{key}</kbd>
+          </div>
+        ))}
+      </dialog>
       {director && active && (
         <div className="recording">
           <div className="ar-row">

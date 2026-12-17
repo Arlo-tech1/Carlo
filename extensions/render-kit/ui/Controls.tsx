@@ -30,9 +30,15 @@ export function Field({
   useEffect(() => change(String(+value.toFixed(5))), [value])
   function commit() {
     const n = Number(draft)
-    if (draft !== '' && Number.isFinite(n) && n >= min && n <= max && (step !== 1 || Number.isInteger(n)))
-      set(n)
-    else change(String(value))
+    if (
+      draft !== '' &&
+      Number.isFinite(n) &&
+      n >= min &&
+      n <= max &&
+      (step !== 1 || Number.isInteger(n))
+    ) {
+      if (n !== value) set(n)
+    } else change(String(value))
   }
   return (
     <label className="ar-field">

@@ -1,6 +1,6 @@
 import { browserBuild } from './browserStorage.ts'
 import { Transcribe } from './Transcribe.tsx'
-import { splitCue } from './timeline.ts'
+import { splitCue, mergeCues } from './timeline.ts'
 import { useRef, useEffect, useState } from 'react'
 import { Plus, Scissors, Trash2, Upload, Merge } from 'lucide-react'
 import { Field, Select, Switch, IconButton, download } from './Controls.tsx'
@@ -192,12 +192,7 @@ export function Captions({
                   disabled={!cues[i + 1]}
                   click={() =>
                     edit({
-                      captions: cues.toSpliced(i, 2, {
-                        ...cue,
-                        text: cue.text + ' ' + cues[i + 1].text,
-                        beats: undefined,
-                        end: cues[i + 1].end,
-                      }),
+                      captions: cues.toSpliced(i, 2, mergeCues(cue, cues[i + 1])),
                     })
                   }
                 >

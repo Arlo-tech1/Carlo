@@ -79,15 +79,42 @@ export function adjustCue(p: Plan, i: number, edge: Edge, offset: number, count:
 export function splitCue(cue: Cue, frame: number) {
   const words = cue.text.trim().split(/\s+/)
   if (words.length < 2 || frame <= cue.start || frame >= cue.end) return
+  const ratio = (frame - cue.start) / (cue.end - cue.start)
+  const beats = cue.beats?.length === words.length ? cue.beats : undefined
   const at = clamp(
-    Math.round((words.length * (frame - cue.start)) / (cue.end - cue.start)),
+    beats ? beats.filter((t) => t < ratio).length : Math.round(words.length * ratio),
     1,
     words.length - 1,
   )
   return [
-    { ...cue, beats: undefined, end: frame, text: words.slice(0, at).join(' ') },
-    { ...cue, beats: undefined, start: frame, text: words.slice(at).join(' ') },
+    {
+      ...cue,
+      beats: beats?.slice(0, at).map((t) => clamp(t / ratio)),
+      end: frame,
+      text: words.slice(0, at).join(' '),
+    },
+    {
+      ...cue,
+      beats: beats?.slice(at).map((t) => clamp((t - ratio) / (1 - ratio))),
+      start: frame,
+      text: words.slice(at).join(' '),
+    },
   ]
+}
+
+export function mergeCues(a: Cue, b: Cue): Cue {
+  const span = b.end - a.start
+  function offsets(c: Cue) {
+    const words = c.text.trim().split(/\s+/)
+    const times = c.beats?.length === words.length ? c.beats : words.map((_, i) => i / words.length)
+    return times.map((t) => clamp((c.start - a.start + t * (c.end - c.start)) / span))
+  }
+  return {
+    ...a,
+    text: a.text + ' ' + b.text,
+    end: b.end,
+    beats: a.beats || b.beats ? [...offsets(a), ...offsets(b)] : undefined,
+  }
 }
 
 // A user can close a visual gap without rippling a voice track, overlays or subtitles.

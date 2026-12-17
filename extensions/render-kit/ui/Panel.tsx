@@ -1,3 +1,5 @@
+import { Assistant } from './Assistant.tsx'
+import { Sparkles } from 'lucide-react'
 import { DesignRail } from './Design.tsx'
 import { PenTool, Clapperboard } from 'lucide-react'
 import { checkLocks, selectedSet } from './cut.ts'
@@ -75,6 +77,7 @@ export function Panel({
   const [p, setPlan] = useState(initial)
   const previews = usePreviews(p)
   const [playing, setPlaying] = useState(false)
+  const [assistant, ask] = useState(false)
   const [drawer, toggle] = useState(false)
   const [naming, nameMode] = useState(false)
   const [focusCue, focus] = useState<{ index: number; typing: boolean }>()
@@ -166,12 +169,16 @@ export function Panel({
     setPlan({ ...p, ...changes })
     error('')
   }
+  function restorePlan(next: Plan) {
+    if (!!next.design !== !!p.design) setting({ format: next.design ? 'png' : formats[0] })
+    setPlan(next)
+  }
   function undo() {
     focus(undefined)
     lastChange.current.field = null
     if (past.length) {
       ahead([p, ...future])
-      setPlan(past.at(-1)!)
+      restorePlan(past.at(-1)!)
       history(past.slice(0, -1))
       error('')
     }
@@ -181,7 +188,7 @@ export function Panel({
     lastChange.current.field = null
     if (future.length) {
       history([...past, p])
-      setPlan(future[0])
+      restorePlan(future[0])
       ahead(future.slice(1))
       error('')
     }
@@ -638,6 +645,20 @@ export function Panel({
         <span className="ar-push" />
         {director && (
           <button
+            className="ask-carlo"
+            aria-label="Carlo"
+            title="Carlo · Editing assistant"
+            onClick={() => {
+              director.pause()
+              ask(true)
+            }}
+          >
+            <Sparkles />
+            <span>Carlo</span>
+          </button>
+        )}
+        {director && (
+          <button
             className="design-button"
             aria-pressed={!!p.design}
             aria-label={p.design ? 'Timeline mode' : 'Design mode'}
@@ -1043,6 +1064,21 @@ export function Panel({
           />
         )}
       </main>
+      {director && assistant && (
+        <Assistant
+          p={p}
+          picked={picked}
+          close={() => ask(false)}
+          apply={(result) => {
+            edit(result)
+            if (result.captions !== p.captions) {
+              choose('Captions')
+              const first = result.captions.find((c) => !p.captions.includes(c))
+              if (first) go(first.start)
+            }
+          }}
+        />
+      )}
       <dialog className="shortcuts" ref={help}>
         <div className="ar-row">
           <h3>Keyboard shortcuts</h3>

@@ -4,6 +4,17 @@
 
 Choose **Projects** and **Create project** for an empty timeline or play the included Afterglow example. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
 
+### Make a spoken-word edit with Carlo
+
+1. Start a landscape project, import the performance and select the recording that carries the voice. Add cutaways above it and mute any competing sound.
+2. Choose **Carlo** (the sparkle icon on small screens), then **Spoken word**. Select the recording under **Voice for auto captions**. Layer changes can target the selection or the whole project. Caption timing comes from one recording and word highlighting applies to the whole caption track.
+3. Choose **Plan edit**. Check the transcript and uncheck changes you do not want. **Apply edits** makes a single undoable change. **Back** lets you revise the request. Review the words and timings in **Captions** before exporting.
+4. Transcription replaces overlapping captions with new English text. To keep an existing script, leave that suggestion unchecked and adjust the caption edges manually. For just transcription, use **Captions → Auto captions**.
+
+Carlo supports five colour looks, dissolve, wipe and zoom entrances, slow push-ins, rising titles, sound fades, English captions and word highlights. It preserves clip positions and skips locked or hidden layers. Full-project shot effects skip overlays below half scale. For full control, select specific shots. Entrances require an untrimmed start and reveal whatever is underneath the clip. Carlo does not analyse faces, change lip movements, choose cutaways or identify the dramatic moments of a performance.
+
+**Flexible phrasing** uses a local language model to suggest a similar edit when standard commands miss. Speech replacement requires an explicit caption request. First use downloads the necessary model files from Hugging Face and the inference runtime from this site. Models can be cached by your browser. Expect about 43 MB for English speech, 24 MB for phrase matching and 7 MB for portrait cutout, plus the shared runtime. Downloads need a connection. Processing runs on the device without an API key. Short clips are best on phones. Extracting or transcribing sound needs a browser-decodable file under 500 MB.
+
 ### Work on the timeline
 
 - Choose **Media** to find a shot. Use **+** on a thumbnail to place a copy at the playhead or drag it to a time on the timeline. On smaller screens, **Media** opens below the player.
@@ -12,6 +23,16 @@ Choose **Projects** and **Create project** for an empty timeline or play the inc
 - Click a caption to edit its words. Drag the sides to change its timing. **Split** and **Delete** act on the selected caption. Click a clip to resume cutting footage.
 - Select **Text** to add a title preset. Select a title on the timeline and drag it in the paused browser preview to position it. Choose **Transitions** to apply an entrance to the selected visual clip. Overlap the shots for a transition between them.
 - Use the eye and speaker icons beside a track to control visibility or audio. A video's own sound is controlled separately under **Layers**. Choose **Output** for export settings.
+- **Select multiple** lets you group clips and lock them against accidental edits. Pinch the timeline to zoom. In a paused preview, **Transform on canvas** gives the selected shot move, scale and rotate handles.
+- In **Layers**, choose **Extract audio** to create an editable track and mute the source. **Speed & curves** applies a fixed speed or a ramp of seven grouped cuts. Review the new duration and adjust adjacent clips as needed. Drag points in the **Keyframes** graph to tune motion.
+- Under **Colour grade**, choose a look or edit exposure, hue, saturation, lightness and five-point RGB curves. Use **Import LUT** for a 3D .cube file in the 0–1 range. The player has a **Compare original colours** toggle. Heavier grades can slow playback and real-time export.
+- On a text layer, use **Import font** or save a reusable motion preset. Transcribed words use measured times. Ordinary captions use even spacing. Browser backups include embedded fonts and grades. Motion presets belong to the browser profile.
+
+### Create a still design
+
+Choose **Projects → Start from a design template** for an editorial post, story poster, video cover or square quote card. **Design** switches an existing project to a layer stack at the current frame. Add shapes, move layers, choose a blend mode and mask a picture. For a portrait image, choose **Portrait cutout → Remove background**, inspect the edges and apply the cutout. Use **Transparent PNG** for a transparent canvas. Opaque layers such as rectangles still appear. **Timeline** switches back to video editing.
+
+### Keep your work
 
 The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.
 
@@ -30,6 +51,8 @@ npm run dev:web
 For a static build use `npm run build:web`. Vercel reads the root vercel.json and serves only extensions/render-kit/dist-web. It needs neither FFmpeg nor an API key. Use a development branch for preview deployments and keep main for releases.
 
 For browser tests set ARLO_BROWSER to a Chromium executable, install FFmpeg and FFprobe, then run `npm run demo:make` and `npm run test:web` after the web build. Run `node scripts/timeline-test.ts` for timeline and touch controls. Run `npm test` for the local engine. Run `npm run demo:make`, `npm run build`, `npm run test:ui` and `node scripts/studio-test.ts` for the local workflow with FFmpeg and FFprobe.
+
+For advanced browser checks run `node scripts/studio-web-test.ts` and `node scripts/models-test.ts` after the web build. Set ARLO_VOICE to an English speech video with a decodable soundtrack. Optionally set ARLO_PORTRAIT to a portrait photo and ARLO_MODELS to a directory containing the model files under Xenova/model-name. Without ARLO_MODELS the optional model checks use the network.
 
 ## Start the local editor on Windows
 
@@ -54,7 +77,7 @@ To resume, launch again and choose a recent number or **O** for a specific .rend
 
 ## Scope and checks
 
-This is a local browser editor with a Windows command launcher. Windows execution and installation remain unverified. Preview generation takes time. Automatic transcription, face selection, lip matching, full photo retouching and a native installer are outside this build.
+The Windows launcher opens the local FFmpeg editor. Windows installation remains unverified. Preview generation takes time. Carlo, automatic transcription, browser font import and the design workspace are features of the web build. The local FFmpeg workflow uses its own project folders and media paths.
 
 For a terminal, enter extensions/render-kit and run `npm ci`, then `npm run demo:make`, `npm run build` and `node src/studio.ts`. After source changes run `npm run build`. The local UI is built on first launch. The engine retains its own 0.1.0 package number.
 

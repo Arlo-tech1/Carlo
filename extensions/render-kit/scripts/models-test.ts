@@ -40,6 +40,48 @@ if (root)
 page.setDefaultTimeout(12000)
 try {
   await page.goto('http://127.0.0.1:4293/')
+  const plan = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), click('Save plan')])
+    return JSON.parse(await readFile(await file.path(), 'utf8')) as import('../src/plan.ts').Plan
+  }
+  await click('Carlo')
+  await page.getByLabel('Editing request').fill('Make the scene look like a chilly night under the stars')
+  await page.getByLabel(/Flexible phrasing/).check()
+  await click('Plan edit')
+  await page.getByText(/Closest match from/).waitFor({ timeout: 65000 })
+  assert.deepEqual(await page.locator('.carlo-list b').allInnerTexts(), ['Blue hour colour grade'])
+  console.log('PASS real semantic inference', await page.locator('.carlo-list b').allInnerTexts())
+  await click('Back')
+  await page
+    .getByLabel('Editing request')
+    .fill('Give this a cinematic look, add soft dissolves and highlight each word')
+  await click('Plan edit')
+  assert.equal(await page.locator('.carlo-list input:checked').count(), 3)
+  await page.getByLabel(/Dissolve entrances/).uncheck()
+  if (process.env.ARLO_SCREENSHOT)
+    await page.screenshot({ path: process.env.ARLO_SCREENSHOT + '-assistant.png' })
+  await click('Apply edits')
+  const after = await plan()
+  assert.ok(after.highlight && after.clips[0].grade && !after.clips[4].grade)
+  assert.equal(after.clips[0].transition, 'cut')
+  await click('Undo')
+  const before = await plan()
+  assert.ok(!before.highlight && !before.clips[0].grade)
+  console.log('PASS assistant review, exclusion, apply and one-step undo')
+  await click('Design mode')
+  await page.getByRole('button', { name: 'Export frame', exact: true }).waitFor()
+  await click('Undo')
+  await page.getByRole('button', { name: 'Export', exact: true }).waitFor()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await click('Carlo')
+  await click('Travel film')
+  await click('Plan edit')
+  assert.equal(await page.locator('.carlo-list input:checked').count(), 3)
+  assert.ok((await page.locator('.carlo-list').innerText()).includes('Slow push-in'))
+  if (process.env.ARLO_SCREENSHOT)
+    await page.screenshot({ path: process.env.ARLO_SCREENSHOT + '-mobile.png' })
+  await click('Close Carlo')
+  await page.setViewportSize({ width: 1400, height: 900 })
   await click('Projects')
   if (!process.env.SKIP_SPEECH) {
     await page.getByPlaceholder('Untitled').fill('Story')
@@ -58,6 +100,24 @@ try {
     const words = await page.locator('.cue-block').allInnerTexts()
     assert.ok(words.length)
     console.log('PASS real Whisper speech inference', words.length)
+    await click('Undo')
+    assert.equal(await page.locator('.cue-block').count(), 0)
+    await click('Carlo')
+    await click('Spoken word')
+    await click('Plan edit')
+    await page.locator('.carlo-transcript').waitFor({ timeout: 120000 })
+    const approve = page.getByLabel(/Timed English captions/)
+    const mark = page.getByLabel(/Word highlights/)
+    assert.ok(await mark.isChecked())
+    await approve.uncheck()
+    assert.ok(await mark.isDisabled())
+    await approve.check()
+    assert.ok(await mark.isChecked())
+    await click('Apply edits')
+    const spoken = await plan()
+    assert.ok(spoken.captions.some((q) => q.beats?.length) && spoken.highlight && spoken.clips[0].grade)
+    assert.equal(spoken.clips[0].transition, 'dissolve')
+    console.log('PASS end-to-end spoken edit with word timing, grading, transitions and highlights')
     await click('Projects')
   }
   await page.getByText('Start from a design template').click()
@@ -89,11 +149,31 @@ try {
   console.log('PASS design template, imported font, saved preset, shape and transparent export')
   await click('Dismiss export')
   const [photo] = await Promise.all([page.waitForEvent('filechooser'), click('Import media')])
-  await photo.setFiles('demo/orbit.png')
+  await photo.setFiles(process.env.ARLO_PORTRAIT || 'demo/orbit.png')
   await page.getByLabel('Mask', { exact: true }).selectOption('circle')
   await page.getByText('Portrait cutout').click()
   await click('Remove background')
   await page.locator('.ar-notice,.cutout-preview').first().waitFor({ timeout: 65000 })
+  if (process.env.ARLO_PORTRAIT) {
+    const regions = await page.locator('.cutout-preview').evaluate(async (target) => {
+      const img = target as HTMLImageElement
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 100
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(img, 0, 0, 100, 100)
+      const data = ctx.getImageData(0, 0, 100, 100).data
+      let clear = 0,
+        solid = 0
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 30) clear++
+        if (data[i] > 225) solid++
+      }
+      return { clear, solid }
+    })
+    console.log('Portrait alpha test', regions)
+    assert.ok(regions.clear > 100 && regions.solid > 100)
+  }
   await click('Apply cutout')
   await page.locator('.cutout-preview').waitFor({ state: 'hidden' })
   console.log('PASS MODNet inference and applying image output')

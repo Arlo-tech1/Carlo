@@ -461,3 +461,219 @@
     overflow: auto;
   }
 }
+
+.arlo .ask-carlo {
+  background: transparent;
+  color: #c4b8ff;
+  padding: 0 8px;
+}
+.arlo .carlo {
+  width: min(510px, 94vw);
+  margin: auto;
+  max-height: 92dvh;
+  background: #1a1b21;
+  border: 1px solid #3c3e4b;
+  color: #f1f1f6;
+  padding: 20px 22px 18px;
+  border-radius: 18px;
+  box-shadow: 0 24px 95px #0009;
+}
+.arlo .carlo::backdrop {
+  background: #07081199;
+  backdrop-filter: blur(4px);
+}
+.carlo-head > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #c9beff;
+  background: #373054;
+}
+.carlo-head > div {
+  color: #a5a5b4;
+  font-size: 11px;
+}
+.carlo-head strong {
+  color: #eeeaff;
+  font-size: 15px;
+}
+.carlo h2 {
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.5px;
+  margin: 21px 0 11px;
+}
+.arlo .carlo :is(textarea, select) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #121318;
+  color: #efeff6;
+  border: 1px solid #373946;
+}
+.arlo .carlo textarea {
+  font-size: 14px;
+  resize: vertical;
+  line-height: 1.55;
+  min-height: 90px;
+}
+.carlo-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 18px;
+}
+.arlo .carlo-examples button {
+  background: #272630;
+  color: #c8c1ed;
+  border: 1px solid #383748;
+  font-size: 11px;
+  border-radius: 20px;
+  min-height: 28px;
+  padding-inline: 10px;
+}
+.arlo .carlo-examples button:hover {
+  background: #39344a;
+}
+.carlo-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.carlo-fields label {
+  min-width: 0;
+  font-size: 12px;
+  color: #c3c6d1;
+}
+.carlo-smart {
+  margin-top: 17px;
+}
+.carlo input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #b8aaff;
+  margin: 0;
+  flex: none;
+}
+.carlo p {
+  line-height: 1.5;
+  color: #a8abba;
+  margin: 10px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.carlo .carlo-quote {
+  color: #d6cef8;
+  max-height: 70px;
+  overflow: auto;
+}
+.carlo-list {
+  display: grid;
+  gap: 6px;
+  margin: 15px 0;
+}
+.carlo-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #24252d;
+  cursor: pointer;
+}
+.carlo-list label:has(:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.carlo-list label > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.carlo-list b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.carlo-list span span {
+  display: block;
+  color: #adafbe;
+  font-size: 11px;
+  margin-top: 2px;
+}
+.carlo-list strong {
+  color: #c0b3ff;
+  font-size: 11px;
+  font-weight: 500;
+}
+.carlo-transcript {
+  background: #141519;
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.carlo-transcript summary {
+  cursor: pointer;
+}
+.carlo-transcript p {
+  max-height: 90px;
+  overflow: auto;
+  color: #e6e4ed;
+}
+.carlo p.carlo-error {
+  color: #ffaf9a;
+}
+.carlo-actions {
+  color: #aeaebe;
+  font-size: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.carlo-actions button {
+  font-size: 12px;
+}
+@media (max-width: 1160px) {
+  .editor .ask-carlo span,
+  .editor header .save-plan span {
+    display: none;
+  }
+}
+@media (max-width: 980px) {
+  .editor header .draft-status {
+    display: none;
+  }
+  .editor header .project-name {
+    min-width: 20px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 760px) {
+  .editor header .ask-carlo {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 435px) {
+  .editor header > svg {
+    display: none;
+  }
+  .editor header .ar-primary svg {
+    display: none;
+  }
+  .arlo .carlo {
+    padding: 16px;
+  }
+  .carlo-fields {
+    grid-template-columns: 1fr;
+  }
+  .carlo-examples {
+    gap: 4px;
+  }
+  .arlo .carlo-examples button {
+    padding: 0 8px;
+  }
+  .carlo-actions > svg {
+    display: none;
+  }
+}

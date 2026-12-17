@@ -1,0 +1,31 @@
+{
+  "framework": null,
+  "buildCommand": "npm --prefix extensions/render-kit run build:web",
+  "installCommand": "npm ci --prefix extensions/render-kit --no-fund --no-audit",
+  "outputDirectory": "extensions/render-kit/dist-web",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": false,
+      "development": true
+    }
+  }
+}

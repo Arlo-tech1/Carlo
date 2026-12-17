@@ -13,14 +13,21 @@ type Props = {
   director: Director
   frame: number
   commit: (clip: Clip) => void
+  selected?: boolean
+  select?: (id: string) => void
 }
-export function TitleMove({ plan, selection, director, frame, commit }: Props) {
+export function TitleMove({ plan, selection, director, frame, commit, selected = true, select }: Props) {
   const drag = useRef<Drag | undefined>(undefined)
   const [offset, move] = useState<Pose>()
+  const [editing, setEditing] = useState(false)
+  const [draft, write] = useState('')
   const c = selection.clip,
     { x, y, scale, rotation } = offset ?? selection
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
+    if (editing) return
+    select?.(c.id)
+    if (c.locked) return
     e.preventDefault()
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -117,9 +124,10 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
       {offset && x === 0.5 && <i className="center-guide vertical" />}
       {offset && y === 0.5 && <i className="center-guide horizontal" />}
       <div
-        className="move-title"
+        className={'move-title' + (selected ? '' : ' move-unselected')}
         title="Drag to position"
-        aria-label="Position layer"
+        aria-label={'Position layer ' + c.id}
+        data-layer={c.id}
         style={{
           left: (x - slide) * 100 + '%',
           top: (y + rise) * 100 + '%',
@@ -132,14 +140,50 @@ export function TitleMove({ plan, selection, director, frame, commit }: Props) {
         onPointerUp={stop}
         onPointerCancel={stop}
         onLostPointerCapture={stop}
+        onDoubleClick={() => {
+          if (c.kind === 'text') {
+            write(c.text ?? '')
+            setEditing(true)
+          }
+        }}
       >
-        <Move />
-        <i data-mode="rotate" title="Rotate">
-          <RotateCw />
-        </i>
-        <i data-mode="scale" title="Resize">
-          <Scaling />
-        </i>
+        {editing ? (
+          <textarea
+            autoFocus
+            aria-label="Edit text on canvas"
+            value={draft}
+            onChange={(e) => write(e.target.value)}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Escape') {
+                write(c.text ?? '')
+                setEditing(false)
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                e.currentTarget.blur()
+              }
+            }}
+            onBlur={() => {
+              setEditing(false)
+              if (draft.trim() && draft !== c.text) commit({ ...c, text: draft })
+            }}
+          />
+        ) : (
+          selected &&
+          !c.locked && (
+            <>
+              <Move />
+              <i data-mode="rotate" title="Rotate">
+                <RotateCw />
+              </i>
+              <i data-mode="scale" title="Resize">
+                <Scaling />
+              </i>
+            </>
+          )
+        )}
       </div>
     </>
   )

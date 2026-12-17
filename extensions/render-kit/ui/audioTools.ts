@@ -43,7 +43,19 @@ export function wav(buffer: AudioBuffer) {
 export async function extract(p: Plan, c: Clip) {
   if (seconds(c.frames, p.rate) > 900) throw Error('Use a shorter source for audio extraction.')
   const buffer = await decodeSound(c, 44100)
-  const file = wav(buffer)
+  const context = new OfflineAudioContext(
+    Math.min(2, buffer.numberOfChannels),
+    Math.max(1, Math.round(seconds(c.frames, p.rate) * 44100)),
+    44100,
+  )
+  const source = context.createBufferSource()
+  source.buffer = buffer
+  source.playbackRate.value = c.speed
+  source.connect(context.destination)
+  const sourceStart = c.trim + seconds(c.head, p.rate) * c.speed
+  if (sourceStart >= buffer.duration) throw Error('The selected clip starts beyond the sound track.')
+  source.start(0, sourceStart)
+  const file = wav(await context.startRendering())
   const asset = await ingest(file)
   const copy: Clip = {
     ...c,
@@ -51,6 +63,10 @@ export async function extract(p: Plan, c: Clip) {
     id: unique(p, c.id.slice(0, 145) + ' · Audio'),
     kind: 'audio',
     src: asset.src,
+    trim: 0,
+    speed: 1,
+    head: 0,
+    tail: 0,
     mute: false,
     hidden: false,
     keys: c.keys.filter((k) => k.property === 'volume'),

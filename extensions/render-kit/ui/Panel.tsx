@@ -729,9 +729,19 @@ export function Panel({
         </Library>
         <Monitor
           director={director}
+          select={(id) => pick(id)}
+          action={(op) => {
+            const c = p.clips.find((v) => v.id === selected)
+            if (!c || c.locked) return
+            if (op === 'duplicate' || op === 'delete') return timelineAction({ type: op })
+            const items = p.clips.filter((v) => v !== c)
+            if (op === 'front') items.push(c)
+            else items.unshift(c)
+            edit({ clips: items })
+          }}
           movie={movie}
           onPlay={setPlaying}
-          selected={tab === 'Layers' ? selected : undefined}
+          selected={selected}
           position={(clip) => edit({ clips: p.clips.map((c) => (c.id === clip.id ? clip : c)) })}
           plan={p}
           frame={frame}

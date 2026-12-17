@@ -24,6 +24,8 @@ export type Movie = { url: string; peaks: number[]; source: Plan; width: number;
 type Props = {
   director?: Director
   selected?: string
+  select?: (id: string) => void
+  action?: (op: 'duplicate' | 'delete' | 'front' | 'back') => void
   position: (c: Clip) => void
   movie?: Movie
   plan: Plan
@@ -47,6 +49,8 @@ export function Monitor({
   busy,
   onPlay,
   selected,
+  select,
+  action,
   position,
 }: Props) {
   const [playing, play] = useState(false),
@@ -63,6 +67,7 @@ export function Monitor({
     }
   }, [before, director])
   const [transform, setTransform] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number }>()
   const title =
     director &&
     !playing &&
@@ -76,6 +81,14 @@ export function Monitor({
         frame >= c.start &&
         frame < c.start + c.frames,
     )
+  const handles =
+    p.design && director && !playing && !busy
+      ? p.clips.filter(
+          (c) => c.kind !== 'audio' && !c.hidden && frame >= c.start && frame < c.start + c.frames,
+        )
+      : title
+        ? [title]
+        : []
   useEffect(() => onPlay(playing), [playing, onPlay])
   const dirty = movie && movie.source !== p
   const screen = useRef<HTMLCanvasElement>(null)
@@ -169,6 +182,20 @@ export function Monitor({
           {movie || director ? (
             <div
               className="ar-picture"
+              onClick={() => menu && setMenu(undefined)}
+              onContextMenu={
+                p.design
+                  ? (e) => {
+                      e.preventDefault()
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      const layer = (e.target as Element)
+                        .closest('[data-layer]')
+                        ?.getAttribute('data-layer')
+                      if (layer) select?.(layer)
+                      setMenu({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+                    }
+                  : undefined
+              }
               style={{
                 aspectRatio: p.width + '/' + p.height,
                 width: 'min(100cqw, ' + (100 * p.width) / p.height + 'cqh)',
@@ -206,15 +233,55 @@ export function Monitor({
                   />
                 )
               )}
-              {director && title && (
-                <TitleMove
-                  key={title.id + ':' + frame}
-                  plan={p}
-                  selection={layer(title, frame)}
-                  director={director}
-                  frame={frame}
-                  commit={position}
-                />
+              {director &&
+                handles.map((c) => (
+                  <TitleMove
+                    key={c.id + ':' + frame}
+                    plan={p}
+                    selection={layer(c, frame)}
+                    director={director}
+                    frame={frame}
+                    commit={position}
+                    selected={c.id === selected}
+                    select={select}
+                  />
+                ))}
+              {p.design && menu && (
+                <div className="canvas-menu" style={{ left: menu.x, top: menu.y }}>
+                  <button
+                    onClick={() => {
+                      action?.('duplicate')
+                      setMenu(undefined)
+                    }}
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    onClick={() => {
+                      action?.('front')
+                      setMenu(undefined)
+                    }}
+                  >
+                    Bring to front
+                  </button>
+                  <button
+                    onClick={() => {
+                      action?.('back')
+                      setMenu(undefined)
+                    }}
+                  >
+                    Send to back
+                  </button>
+                  <button
+                    onClick={() => {
+                      action?.('delete')
+                      setMenu(undefined)
+                    }}
+                  >
+                    Delete
+                  </button>
+                  <button onClick={() => setMenu(undefined)}>Close menu</button>
+                </div>
               )}
               {guides && <div className="ar-guides" />}
             </div>

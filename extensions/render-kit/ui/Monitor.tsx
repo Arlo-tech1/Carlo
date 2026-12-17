@@ -1,0 +1,330 @@
+import type { Director } from './director.ts'
+import { Tracks } from './Tracks.tsx'
+import type { Editing } from './Tracks.tsx'
+import { useEffect, useRef, useState } from 'react'
+import {
+  Play,
+  Pause,
+  StepBack,
+  StepForward,
+  Maximize,
+  Volume2,
+  VolumeX,
+  RefreshCw,
+  Scan,
+  AudioLines,
+  Film,
+  Captions,
+  Pointer,
+} from 'lucide-react'
+import { IconButton } from './Controls.tsx'
+import { clock } from '../src/subtitles.ts'
+import { duration, seconds, clamp } from '../src/plan.ts'
+import type { Plan } from '../src/plan.ts'
+
+export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
+type Props = Editing & {
+  director?: Director
+  movie?: Movie
+  plan: Plan
+  frame: number
+  update: (n: number) => void
+  go: (n: number) => void
+  playback: { current: HTMLVideoElement | null }
+  run: () => void
+  busy: boolean
+  from: number
+  to: number
+  select: (s: string) => void
+}
+
+function Wave({ peaks }: { peaks: number[] }) {
+  const el = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = el.current!.getContext('2d')!
+    ctx.clearRect(0, 0, 960, 48)
+    ctx.fillStyle = '#63c9bd'
+    const step = 960 / peaks.length
+    peaks.forEach((v, i) => {
+      const h = Math.max(1, v * 45)
+      ctx.fillRect(step * i, 24 - h * 0.5, Math.max(1, step * 0.85), h)
+    })
+  }, [peaks])
+  return <canvas ref={el} aria-label="Mixed audio waveform" height="48" width="960" />
+}
+export function Monitor({
+  director,
+  movie,
+  plan: p,
+  frame,
+  update,
+  go,
+  playback,
+  run,
+  busy,
+  from,
+  to,
+  select,
+  selected,
+  edit,
+  error,
+}: Props) {
+  const [playing, play] = useState(false),
+    [muted, mute] = useState(false),
+    [guides, guide] = useState(false)
+  const [failure, fail] = useState('')
+  const area = useRef<HTMLDivElement>(null)
+  const count = duration(p),
+    at = (frame / count) * 100
+  const dirty = movie && movie.source !== p
+  const screen = useRef<HTMLCanvasElement>(null)
+  const current = useRef(frame)
+  current.current = frame
+  useEffect(() => {
+    if (!director) return
+    director.canvas = screen.current!
+    director.onState = play
+    director.onError = fail
+    director.onFrame = update
+    director.onDraw = () => director.frame(current.current)
+    void director.setPlan(p, current.current)
+  }, [director, p, update])
+  useEffect(() => {
+    if (director && !director.playing && !busy) director.frame(frame)
+  }, [director, frame, playing, busy])
+  useEffect(() => {
+    director?.mute(muted)
+  }, [director, muted])
+  const toggle = () => {
+    if (director) {
+      if (director.playing) director.pause()
+      else void director.play(frame === count - 1 ? 0 : frame, count).catch((e) => fail(String(e)))
+      return
+    }
+    const v = playback.current
+    if (v) {
+      if (v.paused) void v.play().catch((e) => fail(e.message))
+      else v.pause()
+    }
+  }
+  useEffect(() => {
+    if (!playing || director) return
+    let id = 0
+    function tick() {
+      if (playback.current)
+        update(
+          Math.min(
+            count - 1,
+            Math.floor((playback.current.currentTime * p.rate.num) / p.rate.den + 0.0001),
+          ),
+        )
+      id = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(id)
+  }, [playing, p.rate, count, playback, update])
+  const segment = (start: number, n: number) => ({
+    left: (start / count) * 100 + '%',
+    width: (n / count) * 100 + '%',
+  })
+  const ticks = Array.from({ length: 8 }, (_, i) => Math.floor((count * i) / 8))
+  const clips = p.clips.filter((c) => c.kind === 'video' && !c.hidden)
+  return (
+    <div className="ar-work">
+      <div className="ar-monitor">
+        <div className="ar-monitorbar">
+          <h3>Preview</h3>
+          <span>
+            {director
+              ? 'Live · ' + p.width + ' × ' + p.height
+              : movie
+                ? movie.width + ' × ' + movie.height
+                : 'Offline render'}
+          </span>
+          <span className="ar-push" />
+          {dirty && <small className="ar-warn">Changes pending</small>}
+          {!director && (
+            <button className={dirty ? 'ar-highlight' : ''} disabled={busy} onClick={run}>
+              <RefreshCw />
+              {dirty ? 'Update preview' : movie ? 'Refresh' : 'Build preview'}
+            </button>
+          )}
+          <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
+            <Scan />
+          </IconButton>
+        </div>
+        <div className="ar-screen" ref={area}>
+          {movie || director ? (
+            <div
+              className="ar-picture"
+              style={{
+                aspectRatio: p.width + '/' + p.height,
+                width: 'min(100cqw, ' + (100 * p.width) / p.height + 'cqh)',
+              }}
+            >
+              {director ? (
+                <canvas
+                  aria-label="Live composition"
+                  ref={screen}
+                  onClick={toggle}
+                  width={Math.round(p.width * Math.min(1, 1200 / Math.max(p.width, p.height)))}
+                  height={Math.round(p.height * Math.min(1, 1200 / Math.max(p.width, p.height)))}
+                />
+              ) : (
+                movie && (
+                  <video
+                    ref={playback}
+                    key={movie.url}
+                    src={movie.url}
+                    muted={muted}
+                    playsInline
+                    preload="auto"
+                    onClick={toggle}
+                    onPlay={() => play(true)}
+                    onPause={() => play(false)}
+                    onEnded={() => {
+                      play(false)
+                      update(count - 1)
+                    }}
+                    onLoadedMetadata={(e) => {
+                      fail('')
+                      e.currentTarget.currentTime = seconds(frame, p.rate)
+                    }}
+                    onError={() => fail('This browser cannot play this preview. Use Edge or Chrome.')}
+                  />
+                )
+              )}
+              {guides && <div className="ar-guides" />}
+            </div>
+          ) : (
+            <div className="ar-empty">
+              <Film size={32} />
+              <p>{busy ? 'Preparing your preview…' : 'Build a preview to review playback.'}</p>
+            </div>
+          )}
+          {failure && <span role="alert">{failure}</span>}
+        </div>
+        <div className="ar-transport">
+          <div className="ar-code">
+            {clock(frame, p.rate)} <span>/ {clock(count, p.rate)}</span>
+          </div>
+          <div>
+            <IconButton label="Previous frame" click={() => go(frame - 1)} disabled={!frame}>
+              <StepBack />
+            </IconButton>
+            <IconButton label={playing ? 'Pause' : 'Play'} click={toggle} disabled={!movie && !director}>
+              {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+            </IconButton>
+            <IconButton label="Next frame" click={() => go(frame + 1)} disabled={frame === count - 1}>
+              <StepForward />
+            </IconButton>
+          </div>
+          <div>
+            <IconButton
+              label={muted ? 'Unmute preview' : 'Mute preview'}
+              active={muted}
+              click={() => mute(!muted)}
+              disabled={!director && !movie?.peaks.length}
+            >
+              {muted ? <VolumeX /> : <Volume2 />}
+            </IconButton>
+            <IconButton
+              label="Fullscreen"
+              click={() => void area.current?.requestFullscreen()}
+              disabled={!movie && !director}
+            >
+              <Maximize />
+            </IconButton>
+          </div>
+        </div>
+      </div>
+      <div className="ar-timeline">
+        <div className="ar-row">
+          <h3>Timeline</h3>
+          <small>{count} frames</small>
+          <span className="ar-push" />
+          <small>
+            <Pointer size={12} /> Drag clips or edges · S splits · Delete removes
+          </small>
+        </div>
+        <Tracks plan={p} go={go} selected={selected} select={select} edit={edit} error={error} />
+        <div className="ar-tracks">
+          <div className="ar-heads">
+            <Film />
+            <Captions />
+            <AudioLines />
+          </div>
+          <div
+            className="ar-grid"
+            role="slider"
+            aria-label="Playhead"
+            tabIndex={0}
+            aria-valuemin={0}
+            aria-valuemax={count - 1}
+            aria-valuenow={frame}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              const b = e.currentTarget.getBoundingClientRect()
+              go(Math.floor(clamp((e.clientX - b.left) / b.width) * count))
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                const b = e.currentTarget.getBoundingClientRect()
+                go(Math.floor(clamp((e.clientX - b.left) / b.width) * count))
+              }
+            }}
+            onDoubleClick={() => {
+              const c = clips.findLast((c) => c.start <= frame && frame < c.start + c.frames)
+              if (c) select(c.id)
+            }}
+          >
+            <div className="ar-ticks">
+              {ticks.map((n, i) => (
+                <span key={i}>
+                  {seconds(count, p.rate) >= 3600
+                    ? clock(n, p.rate).slice(0, 8)
+                    : clock(n, p.rate).slice(3, seconds(count, p.rate) < 60 ? 10 : 8)}
+                </span>
+              ))}
+            </div>
+            <div className="ar-track">
+              {clips.map((c) => (
+                <div className="ar-shot" style={segment(c.start, c.frames)} key={c.id}>
+                  {c.overlap > 0 && <i style={{ width: (c.overlap / c.frames) * 100 + '%' }} />}
+                  {c.id}
+                </div>
+              ))}
+            </div>
+            <div className="ar-track">
+              {p.captions.map((c, i) => (
+                <div key={i} className="ar-caption" style={segment(c.start, c.end - c.start)}>
+                  {c.text}
+                </div>
+              ))}
+            </div>
+            <div className="ar-track ar-audio">
+              {director ? (
+                p.clips
+                  .filter((c) => c.kind === 'audio')
+                  .map((c) => (
+                    <div className="audio-span" key={c.id} style={segment(c.start, c.frames)}>
+                      {c.id}
+                      {c.mute ? ' · Muted' : ''}
+                    </div>
+                  ))
+              ) : movie?.peaks.length ? (
+                <Wave peaks={movie.peaks} />
+              ) : (
+                <small>{movie ? 'No audio' : 'No preview'}</small>
+              )}
+            </div>
+            <div className="ar-excluded" style={segment(0, from)} />
+            <div className="ar-excluded" style={segment(to, count - to)} />
+            <div className="ar-needle" style={{ left: at + '%' }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

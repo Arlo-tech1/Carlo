@@ -1,0 +1,995 @@
+.arlo {
+  --bg: #0d0d0f;
+  --workspace: #121214;
+  --panel: #19191e;
+  --field: #26262d;
+  --hover: #303039;
+  --line: #313139;
+  --white: #f5f5f7;
+  --muted: #aaaab7;
+  --dim: #828292;
+  --accent: #8b7cf6;
+  --violet: #b5a8ff;
+  background: var(--bg);
+  color: var(--white);
+  font:
+    12px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  height: 100dvh;
+  min-height: 570px;
+  display: flex;
+  flex-direction: column;
+  color-scheme: dark;
+  isolation: isolate;
+}
+.arlo * {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: #44444d transparent;
+}
+.arlo :is(button, input, textarea, select, a) {
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.arlo :focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+.arlo button,
+.arlo a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 12px;
+  min-height: 32px;
+  background: var(--field);
+  gap: 7px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+.arlo :is(button, a):hover {
+  background: var(--hover);
+}
+.arlo button:disabled {
+  opacity: 0.37;
+  cursor: default;
+}
+.arlo :is(button, a, h3, .ar-info, .ar-summary, .ar-heads, .ar-status) svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  flex-shrink: 0;
+}
+.arlo .ar-icon {
+  padding: 0;
+  min-width: 29px;
+  min-height: 29px;
+  background: transparent;
+  color: #c1c1cb;
+}
+.arlo .ar-icon:hover,
+.arlo .ar-active {
+  color: white;
+  background: var(--hover);
+}
+.arlo .ar-active {
+  color: var(--violet);
+}
+.arlo .ar-primary {
+  background: #9487ff;
+  color: #100d20;
+  font-weight: 600;
+  padding: 0 17px;
+  min-height: 34px;
+}
+.arlo .ar-primary:hover {
+  background: #b0a5ff;
+}
+.arlo header,
+.ar-monitorbar,
+.ar-row,
+.ar-summary,
+.ar-transport,
+.ar-transport > div,
+.ar-info,
+.ar-switch,
+.ar-slider,
+.arlo h3,
+.arlo small {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.arlo header {
+  height: 58px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: #151518;
+  padding: 0 18px;
+}
+.arlo header strong {
+  font-size: 16px;
+  letter-spacing: -0.65px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.arlo header i {
+  display: block;
+  height: 20px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 10px;
+}
+.arlo header b {
+  font-weight: 500;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.arlo header .ar-crumb,
+.ar-summary > span {
+  color: var(--muted);
+}
+.arlo header > .ar-icon {
+  margin: 0 -3px;
+}
+.arlo header > .ar-push ~ button:not(.ar-icon) {
+  height: 34px;
+}
+.ar-push {
+  flex: 1;
+}
+.arlo main {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 0;
+}
+.ar-work {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 6px 6px;
+}
+.ar-monitor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  background: var(--workspace);
+  min-height: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.arlo h3 {
+  font-size: 13px;
+  letter-spacing: -0.2px;
+  font-weight: 600;
+  margin: 0;
+}
+.arlo h3 svg {
+  color: #c5c4d1;
+}
+.ar-monitorbar {
+  padding: 0 15px;
+  height: 43px;
+  color: var(--muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.ar-monitorbar h3 {
+  color: var(--white);
+}
+.ar-monitorbar button:not(.ar-icon) {
+  min-height: 26px;
+  background: transparent;
+}
+.ar-monitorbar button:not(.ar-icon):hover {
+  background: var(--hover);
+}
+.ar-monitorbar button.ar-highlight {
+  color: var(--violet);
+}
+.ar-screen {
+  background: #0b0b0e;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  position: relative;
+}
+.ar-picture {
+  position: relative;
+}
+.ar-picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.ar-screen:fullscreen .ar-picture {
+  max-width: 100vw;
+  max-height: 100vh;
+}
+.ar-guides,
+.ar-guides:after {
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed #ffffff94;
+  pointer-events: none;
+}
+.ar-guides:after {
+  content: '';
+  inset: 5.55%;
+}
+.ar-empty {
+  color: var(--muted);
+  text-align: center;
+}
+.ar-screen > [role='alert'] {
+  position: absolute;
+  top: 40%;
+  background: var(--panel);
+  padding: 10px;
+}
+.ar-transport {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  padding: 0 15px;
+  min-height: 50px;
+}
+.ar-transport > div:last-child {
+  justify-content: flex-end;
+}
+.ar-transport .ar-icon:nth-child(2):is([aria-label='Play'], [aria-label='Pause']) {
+  color: white;
+}
+.ar-transport .ar-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.ar-transport .ar-code {
+  font-size: 11px;
+  color: var(--violet);
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  gap: 5px;
+}
+.ar-code span {
+  color: var(--dim);
+}
+.ar-timeline {
+  padding: 12px 19px 16px 15px;
+  background: #17171c;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.arlo small {
+  font-size: 11px;
+  color: var(--muted);
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.arlo .ar-warn {
+  color: #f3bb6b;
+}
+.ar-tracks {
+  display: flex;
+  gap: 13px;
+  margin: 11px 0 0;
+}
+.ar-heads,
+.ar-grid {
+  display: grid;
+  grid-template-rows: 21px 31px 26px 36px;
+  gap: 4px;
+}
+.ar-heads {
+  color: #9999a8;
+  align-items: center;
+  padding-left: 2px;
+}
+.ar-heads:before {
+  content: '';
+}
+.ar-grid {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+.ar-ticks {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  color: #9797a7;
+  font-size: 10px;
+  background: repeating-linear-gradient(90deg, #45454e 0 1px, transparent 1px 3.125%) left bottom/100% 4px
+    no-repeat;
+}
+.ar-track {
+  position: relative;
+  border-radius: 4px;
+  background: #22222a;
+  overflow: hidden;
+}
+.ar-track > div {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  position: absolute;
+  border-radius: 4px;
+  height: 100%;
+  overflow: hidden;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  border-right: 2px solid #15151b;
+  gap: 5px;
+}
+.ar-shot {
+  background: #3c396e;
+  color: #e3deff;
+}
+.ar-caption {
+  background: #594125;
+  color: #ffda9f;
+}
+.ar-shot i {
+  height: 100%;
+  background: repeating-linear-gradient(115deg, #ffffff26 0 1px, transparent 1px 4px);
+  margin-left: -10px;
+}
+.ar-audio {
+  background: #163c3e;
+  display: grid;
+  place-items: center;
+}
+.ar-track canvas {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.ar-excluded {
+  position: absolute;
+  inset-block: 24px 0;
+  background: #0e0e13a9;
+}
+.ar-needle {
+  height: 100%;
+  position: absolute;
+  width: 1px;
+  background: #eae4ff;
+  top: 0;
+}
+.ar-needle:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 11px;
+  height: 13px;
+  background: #eae4ff;
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+.ar-grip {
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  position: relative;
+}
+.ar-grip:hover,
+.ar-grip:active {
+  background: #8b7cf692;
+}
+.arlo aside {
+  background: var(--panel);
+  width: min(43%, var(--sidebar));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  min-width: 300px;
+}
+.arlo nav {
+  background: #17171b;
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+}
+.arlo nav button {
+  height: 48px;
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 0;
+  position: relative;
+  min-width: 0;
+  padding: 0 4px;
+  gap: 6px;
+}
+.arlo nav button[aria-pressed='true'] {
+  color: var(--violet);
+}
+.arlo nav button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 9px;
+  height: 2px;
+  background: var(--accent);
+}
+.ar-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.arlo section,
+.ar-status {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 19px;
+  border-bottom: 1px solid var(--line);
+}
+.arlo .ar-row {
+  align-items: center;
+}
+.arlo section .ar-row:has(.ar-field) {
+  align-items: flex-end;
+}
+.arlo .ar-field {
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+.arlo .ar-field::first-letter {
+  text-transform: uppercase;
+}
+.arlo input:not([type='range']),
+.arlo textarea,
+.arlo select {
+  background: var(--field);
+  color: var(--white);
+  border: 1px solid #ffffff06;
+  padding: 0 10px;
+  height: 34px;
+  width: 100%;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 450;
+}
+.arlo select {
+  appearance: none;
+  padding-right: 24px;
+  cursor: pointer;
+}
+.arlo input[type='color'] {
+  padding: 4px 7px;
+}
+.arlo textarea {
+  resize: vertical;
+  min-height: 56px;
+  padding: 8px 10px;
+}
+.arlo :is(.ar-select, .ar-file) {
+  display: flex;
+  position: relative;
+  align-items: center;
+}
+.ar-select > svg,
+.ar-file span {
+  position: absolute;
+  right: 9px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.arlo .ar-file input {
+  padding-right: 50px;
+}
+.ar-info {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: -1px;
+}
+.ar-info svg {
+  color: var(--violet);
+}
+.arlo .ar-link,
+.arlo .ar-time {
+  color: var(--violet);
+  padding: 0;
+  background: none;
+  min-height: 22px;
+  font-size: 11px;
+}
+.arlo .ar-time {
+  min-height: 29px;
+}
+.arlo .ar-row > button:only-of-type:not(.ar-icon, .ar-link, .ar-time) {
+  min-height: 34px;
+}
+.arlo .ar-row > button:not(.ar-icon, .ar-link, .ar-time) {
+  flex: 1;
+  font-size: 11.5px;
+}
+.ar-switch {
+  justify-content: space-between;
+  min-height: 24px;
+  color: #dcdce5;
+}
+.ar-switch button {
+  background: #41414d;
+  width: 32px;
+  min-height: 18px;
+  border-radius: 16px;
+  padding: 0 3px;
+  justify-content: flex-start;
+}
+.ar-switch button[aria-checked='true'] {
+  background: var(--accent);
+}
+.ar-switch button span {
+  width: 12px;
+  height: 12px;
+  display: block;
+  border-radius: 50%;
+  background: white;
+}
+.ar-switch button[aria-checked='true'] span {
+  transform: translateX(14px);
+}
+.ar-slider {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ar-slider input {
+  accent-color: var(--accent);
+  height: 4px;
+  flex: 1;
+}
+.ar-slider span {
+  color: var(--white);
+  width: 36px;
+  text-align: right;
+}
+.ar-status,
+.ar-summary {
+  padding: 15px 19px;
+  background: #1d1d23;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+  gap: 8px;
+}
+.ar-status progress {
+  width: 100%;
+  height: 6px;
+  border: none;
+  accent-color: var(--accent);
+}
+.ar-status a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ar-summary svg {
+  color: var(--violet);
+}
+.ar-summary strong {
+  font-weight: 550;
+}
+.ar-notice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #493027;
+  color: #ffcfbe;
+  overflow-wrap: anywhere;
+  max-height: 145px;
+  overflow: auto;
+}
+.ar-cue {
+  padding: 8px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ar-cue .ar-row {
+  gap: 5px;
+}
+.ar-cue textarea {
+  margin: 5px 0;
+}
+.ar-cue.current {
+  background: #8b7cf608;
+  border-color: #7967ce;
+}
+@media (max-height: 800px) {
+  .arlo header {
+    height: 51px;
+  }
+  .ar-timeline {
+    padding-block: 10px;
+  }
+  .ar-heads,
+  .ar-grid {
+    grid-template-rows: 20px 28px 24px 30px;
+  }
+  .ar-transport {
+    min-height: 44px;
+  }
+  .arlo section {
+    padding: 14px 17px;
+    gap: 10px;
+  }
+  .arlo nav button {
+    height: 43px;
+  }
+  .ar-status,
+  .ar-summary {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 1020px) {
+  .arlo .ar-crumb,
+  .arlo header > svg:nth-of-type(2),
+  .ar-timeline > .ar-row small:last-child,
+  .ar-code span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .arlo {
+    height: auto;
+    min-height: 100vh;
+  }
+  .arlo main {
+    flex-direction: column;
+  }
+  .ar-grip {
+    display: none;
+  }
+  .ar-work {
+    padding: 4px;
+    width: 100%;
+    min-height: 450px;
+  }
+  .ar-screen {
+    min-height: 190px;
+  }
+  .arlo aside {
+    width: 100%;
+    min-width: 0;
+  }
+  .ar-scroll {
+    max-height: 65vh;
+  }
+  .arlo header {
+    padding: 0 10px;
+    gap: 7px;
+  }
+  .arlo header strong,
+  .arlo header i,
+  .ar-monitorbar > span:first-of-type {
+    display: none;
+  }
+  .arlo header button:not(.ar-icon) {
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .arlo header b {
+    font-size: 11px;
+  }
+  .ar-transport {
+    padding-inline: 8px;
+  }
+  .ar-transport > div {
+    gap: 4px;
+  }
+  .ar-ticks span:nth-child(even) {
+    visibility: hidden;
+  }
+  .arlo .ar-transport .ar-code {
+    font-size: 10px;
+  }
+  .ar-transport > div .ar-icon {
+    min-width: 24px;
+  }
+}
+.edit-lanes {
+  margin: 8px 0 0 31px;
+  max-height: clamp(72px, 15vh, 174px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.edit-lane {
+  height: 24px;
+  background: #222229;
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.edit-block {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 100%;
+  border-radius: 4px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background: #403c78;
+  color: #ebe7ff;
+  font-size: 11px;
+  padding: 0 10px;
+  overflow: hidden;
+  min-width: 5px;
+}
+.edit-block svg {
+  flex-shrink: 0;
+}
+.edit-block span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edit-block.text {
+  background: #664529;
+  color: #ffe0b4;
+}
+.edit-block.image {
+  background: #22486b;
+  color: #d3ebff;
+}
+.edit-block.audio {
+  background: #164846;
+  color: #acece3;
+}
+.edit-block.hidden-layer {
+  opacity: 0.54;
+}
+.edit-block.selected,
+.edit-block:hover {
+  box-shadow: inset 0 0 0 1.5px #ccbeff;
+}
+.edit-block i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  background: #ffffff26;
+}
+.edit-block i:first-child {
+  left: 0;
+}
+.edit-block i:last-child {
+  right: 0;
+}
+.edit-block i:hover {
+  background: #fff8;
+}
+.ar-needle,
+.ar-excluded {
+  pointer-events: none;
+}
+@media (max-height: 750px) {
+  .edit-lanes {
+    max-height: 80px;
+  }
+}
+@media (max-width: 1090px) {
+  .arlo .draft-status,
+  .arlo header .ar-crumb {
+    display: none;
+  }
+}
+.ar-picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.ar-track .audio-span {
+  background: #18514f;
+  color: #cdfdf7;
+  justify-content: flex-start;
+  border: 1px solid #357977;
+}
+.boot {
+  font:
+    500 14px Inter,
+    sans-serif;
+  color: #c9c2ff;
+  margin: 40px;
+}
+.arlo.project-dialog:not([open]) {
+  display: none;
+}
+.arlo.project-dialog[open] {
+  background: #19191f;
+  max-width: min(88vw, 410px);
+  max-height: 84dvh;
+  height: auto;
+  min-height: 0;
+  border-radius: 14px;
+  border: 1px solid #464650;
+  padding: 22px;
+  gap: 16px;
+  box-shadow: 0 20px 100px #09090aaa;
+}
+.arlo.project-dialog::backdrop {
+  background: #09090dcc;
+  backdrop-filter: blur(4px);
+}
+.arlo.project-dialog h3 {
+  font-size: 17px;
+}
+.project-dialog form,
+.project-list {
+  display: grid;
+  gap: 12px;
+}
+.project-dialog form {
+  border-block: 1px solid var(--line);
+  padding: 16px 0;
+}
+.project-list {
+  gap: 6px;
+  overflow: auto;
+  max-height: 28dvh;
+}
+.project-list button {
+  min-height: 40px;
+}
+.project-list b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recording {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: #11111a66;
+}
+.recording .ar-row {
+  background: #19191e;
+  padding: 15px;
+  border-radius: 10px;
+}
+@media (max-width: 950px) {
+  .arlo header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .arlo header i {
+    display: none;
+  }
+  .arlo header button:not(.ar-icon) {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 760px) {
+  .arlo header {
+    height: auto;
+    padding: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .arlo header b {
+    max-width: calc(100vw - 170px);
+  }
+  .arlo header .ar-push {
+    flex-basis: 100%;
+    height: 0;
+  }
+  .arlo header .ar-icon:nth-of-type(4) {
+    margin-right: auto;
+  }
+  .arlo header button:not(.ar-icon) {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .arlo main {
+    flex: 1 0 auto;
+  }
+  .arlo aside {
+    overflow: visible;
+  }
+  .ar-scroll {
+    flex: auto;
+    max-height: none;
+  }
+  .ar-work {
+    min-height: unset;
+    padding: 3px;
+  }
+  .ar-transport {
+    grid-template-columns: 1fr auto 1fr;
+    min-height: 42px;
+  }
+  .ar-timeline {
+    padding: 9px 10px 10px;
+  }
+  .edit-lanes {
+    max-height: 90px;
+  }
+  .ar-heads,
+  .ar-grid {
+    grid-template-rows: 20px 24px 19px 24px;
+  }
+  .ar-monitorbar {
+    height: 36px;
+  }
+  .ar-screen {
+    min-height: clamp(180px, 56vw, 350px);
+  }
+  .arlo .ar-code {
+    white-space: nowrap;
+  }
+  .arlo .ar-ticks {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .arlo .ar-ticks span:nth-child(even) {
+    display: none;
+  }
+  .arlo .ar-monitorbar > span:first-of-type {
+    display: inline;
+  }
+  .arlo .ar-track > div {
+    font-size: 10px;
+    padding-inline: 5px;
+  }
+  .arlo header strong {
+    display: inline;
+    font-size: 14px;
+  }
+  .arlo header .project-chooser {
+    margin-left: auto;
+  }
+}
+@media (max-width: 420px) {
+  .arlo header button:not(.ar-icon) {
+    padding-inline: 7px;
+  }
+  .arlo header b {
+    max-width: 100px;
+  }
+  .arlo header strong {
+    font-size: 13px;
+  }
+  .arlo header .ar-icon {
+    margin: 0;
+  }
+  .arlo header button:not(.ar-icon):not(.project-chooser) svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .ar-screen {
+    height: clamp(180px, 56vw, 350px);
+    flex: none;
+  }
+}

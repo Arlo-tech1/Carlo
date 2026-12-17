@@ -1,0 +1,30 @@
+{
+  "schema": "arlo.render/1",
+  "name": "Night sky",
+  "width": 1280,
+  "height": 720,
+  "rate": { "num": 24, "den": 1 },
+  "background": "#161326",
+  "clips": [
+    {
+      "id": "Main title",
+      "kind": "text",
+      "text": "NIGHT SKY",
+      "color": "#DDD5FF",
+      "size": 104,
+      "start": 0,
+      "frames": 96,
+      "intro": 20,
+      "animation": "tracking",
+      "keys": [
+        { "property": "scale", "at": 0, "value": 0.75, "ease": "smooth" },
+        { "property": "scale", "at": 95, "value": 1.1 },
+        { "property": "opacity", "at": 75, "value": 1 },
+        { "property": "opacity", "at": 95, "value": 0 }
+      ]
+    }
+  ],
+  "captions": [
+    { "start": 18, "end": 78, "text": "A quiet study of light." }
+  ]
+}

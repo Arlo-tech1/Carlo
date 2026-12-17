@@ -1,0 +1,176 @@
+import type { SKRSContext2D, Canvas } from '@napi-rs/canvas'
+import type { Layer, Plan, Cue } from './plan.ts'
+type Context = SKRSContext2D | CanvasRenderingContext2D
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' })
+const letters = (s: string) => Array.from(graphemes.segment(s), (v) => v.segment)
+function wrap(ctx: Context, text: string, width: number) {
+  const lines: string[] = []
+  for (const row of text.split('\n')) {
+    let line = ''
+    for (const word of row.trim().split(/\s+/)) {
+      const next = line ? line + ' ' + word : word
+      if (ctx.measureText(next).width <= width) {
+        line = next
+        continue
+      }
+      if (line) lines.push(line)
+      line = ''
+      for (const letter of letters(word)) {
+        if (line && ctx.measureText(line + letter).width > width) {
+          lines.push(line)
+          line = ''
+        }
+        line += letter
+      }
+    }
+    lines.push(line)
+  }
+  return lines
+}
+function type(
+  ctx: Context,
+  text: string,
+  size: number,
+  weight: number,
+  fill: string,
+  maxWidth: number,
+  box = false,
+  captionHeight = 0,
+) {
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font =
+    'canvas' in ctx && typeof document !== 'undefined'
+      ? weight + ' ' + size + 'px Inter, sans-serif'
+      : size + 'px ArloInter' + weight + ', sans-serif'
+  const lines = wrap(ctx, text, maxWidth)
+  const leading = size * 1.24
+  if (captionHeight) {
+    // Anchor the bottom line above the lower safe margin. Scale long cues to fit.
+    const factor = Math.min(1, captionHeight / (lines.length * leading))
+    ctx.scale(factor, factor)
+    ctx.translate(0, (-leading * lines.length) / 2)
+  }
+  if (box) {
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size
+    const h = leading * lines.length + size * 0.38
+    ctx.fillStyle = 'rgba(8,8,12,.82)'
+    ctx.beginPath()
+    ctx.roundRect(-w / 2, -h / 2, w, h, size * 0.18)
+    ctx.fill()
+  }
+  ctx.fillStyle = fill
+  ctx.shadowColor = '#000000b0'
+  ctx.shadowOffsetY = size * 0.045
+  ctx.shadowBlur = size * 0.12
+  lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * leading, maxWidth))
+}
+function title(ctx: Context, l: Layer, p: Plan) {
+  const c = l.clip,
+    t = l.intro,
+    e = 1 - (1 - t) ** 3
+  let text = c.text!,
+    spacing = c.tracking
+  if (c.animation === 'typewriter') {
+    const glyphs = letters(text)
+    text = glyphs.slice(0, Math.ceil(t * glyphs.length)).join('')
+  } else if (c.animation !== 'none') {
+    ctx.globalAlpha *= Math.min(1, t * 2)
+    if (c.animation === 'rise') ctx.translate(0, (1 - e) * c.size)
+    if (c.animation === 'slide') ctx.translate(-(1 - e) * p.width * 0.25, 0)
+    if (c.animation === 'tracking') spacing += (1 - e) * c.size * 0.25
+    if (c.animation === 'pop') {
+      const s = 0.6 + 0.4 * e + 0.13 * Math.sin(t * Math.PI)
+      ctx.scale(s, s)
+    }
+    if (c.animation === 'fade')
+      ctx.globalAlpha =
+        l.opacity * t * (c.transition === 'dissolve' || c.transition === 'zoom' ? l.transition : 1)
+  }
+  ctx.letterSpacing = spacing + 'px'
+  type(ctx, text, c.size, 900, c.color, p.width * 0.92)
+}
+function entrance(ctx: Context, l: Layer, w: number, h: number) {
+  const t = l.transition
+  if (t === 1) return
+  switch (l.clip.transition) {
+    case 'zoom':
+    case 'dissolve':
+      ctx.globalAlpha *= t
+      break
+    case 'slide':
+      ctx.translate((1 - t) * w, 0)
+      break
+    case 'wipe':
+      ctx.beginPath()
+      ctx.rect(0, 0, t * w, h)
+      ctx.clip()
+      break
+    case 'iris':
+      ctx.beginPath()
+      ctx.arc(w / 2, h / 2, t * Math.hypot(w, h) * 0.5, 0, Math.PI * 2)
+      ctx.clip()
+      break
+    case 'tear': {
+      // A fixed, deterministic torn edge. Vary only its horizontal position.
+      const x = (t * 1.14 - 0.07) * w
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      for (let i = 0; i <= 150; i++) {
+        const wobble =
+          w * (0.025 * Math.sin(i * 0.051) + 0.009 * Math.cos(i * 2.2) + 0.006 * Math.sin(i * 42))
+        ctx.lineTo(x + wobble, (i / 150) * h)
+      }
+      ctx.lineTo(0, h)
+      ctx.closePath()
+      ctx.clip()
+      break
+    }
+  }
+}
+export function draw(
+  ctx: Context,
+  l: Layer,
+  p: Plan,
+  source?: Canvas | HTMLVideoElement | HTMLImageElement,
+) {
+  const c = l.clip
+  if (l.opacity <= 0 || l.transition === 0) return
+  ctx.save()
+  ctx.globalAlpha = l.opacity
+  entrance(ctx, l, p.width, p.height)
+  ctx.translate(l.x * p.width, l.y * p.height)
+  ctx.rotate((l.rotation * Math.PI) / 180)
+  const scale = l.scale * (c.transition === 'zoom' ? 1 + (1 - l.transition) * 0.32 : 1)
+  ctx.scale(scale, scale)
+  if (c.kind === 'text') title(ctx, l, p)
+  else if (source) {
+    const sw = 'videoWidth' in source ? source.videoWidth : source.width
+    const sh = 'videoHeight' in source ? source.videoHeight : source.height
+    const fit = (c.fit === 'cover' ? Math.max : Math.min)(p.width / sw, p.height / sh)
+    const w = sw * fit,
+      h = sh * fit
+    if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
+      ctx.filter = `brightness(${c.brightness}) contrast(${c.contrast}) saturate(${c.saturation})`
+    if ('toBuffer' in source) (ctx as SKRSContext2D).drawImage(source, -w / 2, -h / 2, w, h)
+    else (ctx as CanvasRenderingContext2D).drawImage(source, -w / 2, -h / 2, w, h)
+  }
+  ctx.restore()
+}
+export function drawCue(ctx: Context, p: Plan, cue?: Cue) {
+  if (cue) {
+    const bold = p.captionStyle === 'bold'
+    ctx.translate(p.width / 2, p.height * 0.915)
+    const size = p.captionSize ?? Math.min(p.height * 0.049, p.width * 0.055)
+    type(
+      ctx,
+      bold ? cue.text.toUpperCase() : cue.text,
+      size,
+      bold ? 900 : 700,
+      p.captionStyle === 'gold' ? '#ffdc82' : '#ffffff',
+      p.width * 0.84,
+      p.captionStyle === 'boxed',
+      p.height * 0.34,
+    )
+  }
+}

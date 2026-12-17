@@ -75,6 +75,33 @@ export class Director {
     if (m instanceof HTMLImageElement) return m.naturalWidth / m.naturalHeight
     return undefined
   }
+  hitTest(n: number, x: number, y: number) {
+    if (!this.plan || !this.evaluate) return undefined
+    const p = this.plan
+    const sample = document.createElement('canvas')
+    const ratio = Math.min(1, 640 / Math.max(p.width, p.height))
+    sample.width = Math.max(1, Math.round(p.width * ratio))
+    sample.height = Math.max(1, Math.round(p.height * ratio))
+    const ctx = sample.getContext('2d', { willReadFrequently: true })!
+    const px = Math.floor(x * sample.width), py = Math.floor(y * sample.height)
+    if (px < 0 || py < 0 || px >= sample.width || py >= sample.height) return undefined
+    for (const l of this.evaluate(n).layers.toReversed()) {
+      const c = l.clip
+      if (c.hidden || c.kind === 'audio') continue
+      const media = this.pool.get(c.id)?.media
+      const source = media instanceof HTMLVideoElement || media instanceof HTMLImageElement ? media : undefined
+      if ((c.kind === 'video' || c.kind === 'image') && (!source || !('complete' in source ? source.complete : source.readyState >= 2))) continue
+      ctx.clearRect(0, 0, sample.width, sample.height)
+      ctx.save()
+      ctx.scale(sample.width / p.width, sample.height / p.height)
+      draw(ctx, { ...l, clip: { ...c, blend: 'source-over' } }, p, source)
+      ctx.restore()
+      const sx = Math.max(0, px - 2), sy = Math.max(0, py - 2)
+      const pixels = ctx.getImageData(sx, sy, Math.min(5, sample.width - sx), Math.min(5, sample.height - sy)).data
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 24) return c.id
+    }
+    return undefined
+  }
   mute(value: boolean) {
     this.muted = value
     if (this.master) this.master.gain.value = value ? 0 : 1

@@ -77,20 +77,13 @@ export function Monitor({
     p.clips.find(
       (c) =>
         c.id === selected &&
-        (c.kind === 'text' || ((transform || p.design) && c.kind !== 'audio')) &&
+        (c.kind === 'text' || c.kind === 'image' || c.kind === 'video' || ((transform || p.design) && c.kind !== 'audio')) &&
         !c.locked &&
         !c.hidden &&
         frame >= c.start &&
         frame < c.start + c.frames,
     )
-  const handles =
-    p.design && director && !playing && !busy
-      ? p.clips.filter(
-          (c) => c.kind !== 'audio' && !c.hidden && frame >= c.start && frame < c.start + c.frames,
-        )
-      : title
-        ? [title]
-        : []
+  const handles = title ? [title] : []
   useEffect(() => onPlay(playing), [playing, onPlay])
   const dirty = movie && movie.source !== p
   const screen = useRef<HTMLCanvasElement>(null)
@@ -185,15 +178,23 @@ export function Monitor({
             <div
               className="ar-picture"
               onClick={() => menu && setMenu(undefined)}
+              onPointerDownCapture={(e) => {
+                if (!director || playing || busy || e.button !== 0 ||
+                    (e.target as Element).closest('[data-mode], textarea')) return
+                const rect = e.currentTarget.getBoundingClientRect()
+                const hit = director.hitTest(frame, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height)
+                if (hit && (hit !== selected || e.shiftKey || e.metaKey || e.ctrlKey)) {
+                  select?.(hit, e.shiftKey || e.metaKey || e.ctrlKey)
+                  e.stopPropagation()
+                }
+              }}
               onContextMenu={
                 p.design
                   ? (e) => {
                       e.preventDefault()
                       const rect = e.currentTarget.getBoundingClientRect()
-                      const layer = (e.target as Element)
-                        .closest('[data-layer]')
-                        ?.getAttribute('data-layer')
-                      if (layer) select?.(layer)
+                      const hit = director?.hitTest(frame, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height)
+                      if (hit) select?.(hit)
                       setMenu({ x: e.clientX - rect.left, y: e.clientY - rect.top })
                     }
                   : undefined

@@ -519,6 +519,7 @@ export function Panel({
     select(id)
     focus(undefined)
     choose('Layers')
+    showInspector(true)
     toggle(false)
   }
   function perform(op: Operation, style?: Clip['animation']) {

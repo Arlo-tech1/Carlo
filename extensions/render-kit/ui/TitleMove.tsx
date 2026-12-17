@@ -178,7 +178,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
               <i data-mode="rotate" title="Rotate">
                 <RotateCw />
               </i>
-              <i data-mode="scale" title="Resize">
+              <i data-mode="scale" title="Drag to resize" aria-label={'Resize layer ' + c.id}>
                 <Scaling />
               </i>
             </>

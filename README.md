@@ -34,6 +34,8 @@ Choose **Projects → Start from a design template** for an editorial post, stor
 
 Shift-click layers on the canvas or in the layer stack to select them together, or turn on **Select multiple layers**. Use **Group layers** to move them together and **Lock position** to protect them. The canvas toolbar centers layers and spaces a selection of three or more evenly. The layer stack has ordering, duplicate, visibility and deletion controls. Ctrl+A selects visible design layers, Ctrl+G groups, Ctrl+Shift+G ungroups, Ctrl+D duplicates one selected layer, and the arrow keys move the selection by one pixel. Hold Shift to move it by ten pixels. Double-click text on the canvas to edit it directly.
 
+Click a visible element in the preview to select it and open its editing controls. Drag the lower-right handle of a selected picture or video to resize it, or enter an exact Scale percentage in the editing panel. Right-click a design element for layer actions. Portrait background removal currently applies to still images; moving video cutouts need frame-by-frame masking and are not yet supported.
+
 ### Keep your work
 
 The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.

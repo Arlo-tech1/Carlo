@@ -32,6 +32,8 @@ Carlo supports five colour looks, dissolve, wipe and zoom entrances, slow push-i
 
 Choose **Projects → Start from a design template** for an editorial post, story poster, video cover or square quote card. **Design** switches an existing project to a layer stack at the current frame. Add shapes, move layers, choose a blend mode and mask a picture. For a portrait image, choose **Portrait cutout → Remove background**, inspect the edges and apply the cutout. Use **Transparent PNG** for a transparent canvas. Opaque layers such as rectangles still appear. **Timeline** switches back to video editing.
 
+Shift-click layers on the canvas or in the layer stack to select them together, or turn on **Select multiple layers**. Use **Group layers** to move them together and **Lock position** to protect them. The canvas toolbar centers layers and spaces a selection of three or more evenly. The layer stack has ordering, duplicate, visibility and deletion controls. Ctrl+A selects visible design layers, Ctrl+G groups, Ctrl+Shift+G ungroups, Ctrl+D duplicates one selected layer, and the arrow keys move the selection by one pixel. Hold Shift to move it by ten pixels. Double-click text on the canvas to edit it directly.
+
 ### Keep your work
 
 The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.

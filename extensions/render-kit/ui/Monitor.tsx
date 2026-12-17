@@ -24,7 +24,8 @@ export type Movie = { url: string; peaks: number[]; source: Plan; width: number;
 type Props = {
   director?: Director
   selected?: string
-  select?: (id: string) => void
+  selectedIds?: string[]
+  select?: (id: string, add?: boolean) => void
   action?: (op: 'duplicate' | 'delete' | 'front' | 'back') => void
   position: (c: Clip) => void
   movie?: Movie
@@ -49,6 +50,7 @@ export function Monitor({
   busy,
   onPlay,
   selected,
+  selectedIds,
   select,
   action,
   position,
@@ -242,7 +244,7 @@ export function Monitor({
                     director={director}
                     frame={frame}
                     commit={position}
-                    selected={c.id === selected}
+                    selected={selectedIds?.includes(c.id) ?? c.id === selected}
                     select={select}
                   />
                 ))}

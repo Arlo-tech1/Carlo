@@ -14,13 +14,21 @@ import {
   Copy,
   Trash2,
   Scissors,
+  Lock,
+  LockOpen,
+  Group,
+  Ungroup,
+  AlignCenter,
+  AlignCenterVertical,
+  SquareDashedMousePointer,
 } from 'lucide-react'
 import { Field, Select, Switch, IconButton } from './Controls.tsx'
 import { address, ingest, browserBuild } from './browserStorage.ts'
 import { infer } from './inference.ts'
 import { unique } from './cut.ts'
 import { shapeClip } from './design.ts'
-import { duration } from '../src/plan.ts'
+import { duration, layer } from '../src/plan.ts'
+import { positionClip } from './timeline.ts'
 import type { Clip, Plan } from '../src/plan.ts'
 import type { Inspector } from './Captions.tsx'
 import type { Operation } from '../src/edits.ts'
@@ -34,17 +42,58 @@ export function DesignRail({
   undo,
   redo,
   seek,
+  picked,
+  group,
+  multiMode,
+  multiple,
 }: Omit<Inspector, 'error'> & {
   selected: string
-  select: (s: string) => void
+  select: (s: string, add?: boolean) => void
   action: (o: Operation) => void
   undo?: () => void
   redo?: () => void
+  picked: Clip[]
+  group: (op: 'group' | 'ungroup' | 'lock' | 'unlock') => void
+  multiMode: boolean
+  multiple: (value: boolean) => void
 }) {
   const c = p.clips.find((v) => v.id === selected) ?? p.clips[0]
   const i = p.clips.indexOf(c)
   function move(d: number) {
     edit({ clips: p.clips.with(i, p.clips[i + d]).with(i + d, c) })
+  }
+  function align(axis: 'x' | 'y') {
+    if (picked.some((v) => v.locked)) return
+    const clips = p.clips.map((v) =>
+      picked.includes(v)
+        ? positionClip(
+            v,
+            frame,
+            axis === 'x' ? 0.5 : layer(v, frame).x,
+            axis === 'y' ? 0.5 : layer(v, frame).y,
+          )
+        : v,
+    )
+    edit({ clips })
+  }
+  function distribute(axis: 'x' | 'y') {
+    if (picked.length < 3 || picked.some((v) => v.locked)) return
+    const order = [...picked].sort((a, b) => layer(a, frame)[axis] - layer(b, frame)[axis])
+    const start = layer(order[0], frame)[axis],
+      end = layer(order.at(-1)!, frame)[axis]
+    edit({
+      clips: p.clips.map((v) => {
+        const i = order.indexOf(v)
+        if (i < 1 || i === order.length - 1) return v
+        const target = start + ((end - start) * i) / (order.length - 1)
+        return positionClip(
+          v,
+          frame,
+          axis === 'x' ? target : layer(v, frame).x,
+          axis === 'y' ? target : layer(v, frame).y,
+        )
+      }),
+    })
   }
   function shape(kind: Clip['shape']) {
     const id = unique(p, kind!)
@@ -95,6 +144,56 @@ export function DesignRail({
       <div className="ar-row">
         <Layers />
         <strong>Layer stack</strong>
+        <small>Shift-click layers to select together</small>
+        <IconButton label="Select multiple layers" active={multiMode} click={() => multiple(!multiMode)}>
+          <SquareDashedMousePointer />
+        </IconButton>
+        {picked.length > 1 && (
+          <button
+            disabled={picked.some((v) => v.locked)}
+            aria-label={
+              picked.every((v) => v.group && v.group === picked[0].group)
+                ? 'Ungroup layers'
+                : 'Group layers'
+            }
+            onClick={() =>
+              group(picked.every((v) => v.group && v.group === picked[0].group) ? 'ungroup' : 'group')
+            }
+          >
+            {picked.every((v) => v.group && v.group === picked[0].group) ? <Ungroup /> : <Group />}
+            {picked.length}
+          </button>
+        )}
+        <IconButton
+          label={picked.some((v) => v.locked) ? 'Unlock position' : 'Lock position'}
+          click={() => group(picked.some((v) => v.locked) ? 'unlock' : 'lock')}
+        >
+          {picked.some((v) => v.locked) ? <Lock /> : <LockOpen />}
+        </IconButton>
+        <IconButton
+          label="Center horizontally"
+          disabled={picked.some((v) => v.locked)}
+          click={() => align('x')}
+        >
+          <AlignCenter />
+        </IconButton>
+        <IconButton
+          label="Center vertically"
+          disabled={picked.some((v) => v.locked)}
+          click={() => align('y')}
+        >
+          <AlignCenterVertical />
+        </IconButton>
+        {picked.length > 2 && (
+          <>
+            <button disabled={picked.some((v) => v.locked)} onClick={() => distribute('x')}>
+              Space across
+            </button>
+            <button disabled={picked.some((v) => v.locked)} onClick={() => distribute('y')}>
+              Space down
+            </button>
+          </>
+        )}
         <IconButton label="Move up" disabled={i === p.clips.length - 1 || c.locked} click={() => move(1)}>
           <ArrowUp />
         </IconButton>
@@ -116,16 +215,17 @@ export function DesignRail({
           <Trash2 />
         </IconButton>
         {[...p.clips].reverse().map((v) => (
-          <div key={v.id} className={'design-item' + (c === v ? ' active' : '')}>
+          <div key={v.id} className={'design-item' + (picked.includes(v) ? ' active' : '')}>
             <button
               aria-label={'Select layer ' + v.id}
-              onClick={() => {
-                select(v.id)
+              onClick={(e) => {
+                select(v.id, e.shiftKey || e.metaKey || e.ctrlKey || multiMode)
                 if (frame < v.start || frame >= v.start + v.frames) seek(v.start)
               }}
             >
               <i style={{ background: v.color }} />
               {v.id}
+              {v.locked ? <Lock size={12} /> : v.group ? <Group size={12} /> : null}
             </button>
             <IconButton
               label={'Visibility ' + v.id}

@@ -14,7 +14,7 @@ type Props = {
   frame: number
   commit: (clip: Clip) => void
   selected?: boolean
-  select?: (id: string) => void
+  select?: (id: string, add?: boolean) => void
 }
 export function TitleMove({ plan, selection, director, frame, commit, selected = true, select }: Props) {
   const drag = useRef<Drag | undefined>(undefined)
@@ -26,7 +26,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
     if (editing) return
-    select?.(c.id)
+    if (!selected) select?.(c.id, e.shiftKey || e.metaKey || e.ctrlKey)
     if (c.locked) return
     e.preventDefault()
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
@@ -141,7 +141,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
         onPointerCancel={stop}
         onLostPointerCapture={stop}
         onDoubleClick={() => {
-          if (c.kind === 'text') {
+          if (c.kind === 'text' && !c.locked) {
             write(c.text ?? '')
             setEditing(true)
           }

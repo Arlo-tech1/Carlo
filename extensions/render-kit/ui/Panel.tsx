@@ -33,7 +33,8 @@ import {
   Scissors,
   Image,
 } from 'lucide-react'
-import { dimensions, duration, seconds, parsePlan, optionsSchema, clamp } from '../src/plan.ts'
+import { dimensions, duration, seconds, parsePlan, optionsSchema, clamp, layer } from '../src/plan.ts'
+import { positionClip } from './timeline.ts'
 import type { Settings, Plan, Clip } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
 import { clock } from '../src/subtitles.ts'
@@ -445,15 +446,48 @@ export function Panel({
         return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
-        if (!['s', 'z', 'y', 'e'].includes(k)) return
+        if (!['s', 'z', 'y', 'e', ...(p.design ? ['g', 'd', 'a'] : [])].includes(k)) return
         e.preventDefault()
-        if (k === 's') copy()
+        if (k === 'g') {
+          if (picked.length > 1 && !picked.some((c) => c.locked))
+            changeGroup(e.shiftKey ? 'ungroup' : 'group')
+        } else if (k === 'a') {
+          const ids = p.clips
+            .filter((c) => c.kind !== 'audio' && !c.hidden && c.id !== 'Blank canvas')
+            .map((c) => c.id)
+          if (ids.length) {
+            select(ids[0])
+            multi(ids.slice(1))
+            multiple(true)
+          }
+        } else if (k === 'd') {
+          if (picked.length === 1 && !picked[0].locked) perform({ type: 'duplicate' })
+        } else if (k === 's') copy()
         else if (k === 'e') void run(false)
         else if (k === 'y' || e.shiftKey) redo()
         else undo()
       } else if (e.key.toLowerCase() === 's' || e.key === 'Delete') {
         e.preventDefault()
         timelineAction(e.key === 'Delete' ? { type: 'delete' } : { type: 'split', at: frame })
+      } else if (p.design && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault()
+        if (picked.some((c) => c.locked)) return
+        const delta =
+          (e.shiftKey ? 10 : 1) / (e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? p.width : p.height)
+        const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+        const sign = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+        edit({
+          clips: p.clips.map((c) =>
+            picked.includes(c)
+              ? positionClip(
+                  c,
+                  frame,
+                  clamp(layer(c, frame).x + (horizontal ? sign * delta : 0), 0, 1),
+                  clamp(layer(c, frame).y + (horizontal ? 0 : sign * delta), 0, 1),
+                )
+              : c,
+          ),
+        })
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault()
         go(frame + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1))
@@ -756,7 +790,8 @@ export function Panel({
         </Library>
         <Monitor
           director={director}
-          select={(id) => pick(id)}
+          selectedIds={picked.map((c) => c.id)}
+          select={(id, add) => pick(id, add || (p.design && multiMode))}
           action={(op) => {
             const c = p.clips.find((v) => v.id === selected)
             if (!c || c.locked) return
@@ -769,7 +804,37 @@ export function Panel({
           movie={movie}
           onPlay={setPlaying}
           selected={selected}
-          position={(clip) => edit({ clips: p.clips.map((c) => (c.id === clip.id ? clip : c)) })}
+          position={(clip) => {
+            const origin = p.clips.find((c) => c.id === clip.id)!
+            const members = picked.some((c) => c.id === origin.id) ? picked : [origin]
+            const dx = layer(clip, frame).x - layer(origin, frame).x
+            const dy = layer(clip, frame).y - layer(origin, frame).y
+            edit({
+              clips: p.clips.map((c) =>
+                c.id === clip.id
+                  ? clip
+                  : members.includes(c) && (dx || dy)
+                    ? frame < c.start || frame >= c.start + c.frames
+                      ? {
+                          ...c,
+                          x: clamp(c.x + dx, 0, 1),
+                          y: clamp(c.y + dy, 0, 1),
+                          keys: c.keys.map((k) =>
+                            k.property === 'x' || k.property === 'y'
+                              ? { ...k, value: clamp(k.value + (k.property === 'x' ? dx : dy), 0, 1) }
+                              : k,
+                          ),
+                        }
+                      : positionClip(
+                          c,
+                          frame,
+                          clamp(layer(c, frame).x + dx, 0, 1),
+                          clamp(layer(c, frame).y + dy, 0, 1),
+                        )
+                    : c,
+              ),
+            })
+          }}
           plan={p}
           frame={frame}
           update={update}
@@ -1057,10 +1122,17 @@ export function Panel({
         </aside>
         {p.design ? (
           <DesignRail
+            picked={picked}
+            group={changeGroup}
+            multiMode={multiMode}
+            multiple={(v) => {
+              multiple(v)
+              if (!v) multi([])
+            }}
             plan={p}
             edit={edit}
             selected={selected}
-            select={(id) => pick(id)}
+            select={(id, add) => pick(id, add)}
             frame={frame}
             action={perform}
             undo={past.length ? undo : undefined}
@@ -1131,6 +1203,14 @@ export function Panel({
           ['Step one frame', '←   →'],
           ['Step ten frames', 'Shift + ←   →'],
           ['Undo / redo', 'Ctrl + Z / Y'],
+          ...(p.design
+            ? [
+                ['Select all layers', 'Ctrl + A'],
+                ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'],
+                ['Duplicate layer', 'Ctrl + D'],
+                ['Nudge selection', 'Arrow keys · Shift for 10 px'],
+              ]
+            : []),
           ['Save plan', 'Ctrl + S'],
           ['Export', 'Ctrl + E'],
           ['Bypass snapping', 'Alt + drag'],

@@ -18,6 +18,7 @@ export function ImportMedia({
 }) {
   const [status, set] = useState('')
   const current = useRef(plan)
+  const picker = useRef<HTMLInputElement>(null)
   current.current = plan
   async function load(files: File[]) {
     if (!files.length || status) return
@@ -94,25 +95,33 @@ export function ImportMedia({
     }
   })
   return (
-    <button
-      className="import-main"
-      title={
-        browserBuild
-          ? 'Import into this browser. Videos append, other layers start at the playhead.'
-          : 'Copy media into this project. Videos append, other layers start at the playhead.'
-      }
-      disabled={!!status}
-      onClick={() => {
-        const el = document.createElement('input')
-        el.type = 'file'
-        el.multiple = true
-        el.accept = '.mp4,.mov,.mkv,.avi,.webm,.jpg,.jpeg,.png,.webp,.bmp,.wav,.mp3,.m4a,.aac,.ogg,.flac'
-        el.onchange = () => void load(Array.from(el.files || []))
-        el.click()
-      }}
-    >
-      <Plus />
-      {status || 'Import media'}
-    </button>
+    <>
+      <input
+        ref={picker}
+        hidden
+        type="file"
+        multiple
+        aria-label="Choose media files"
+        accept=".mp4,.mov,.mkv,.avi,.webm,.jpg,.jpeg,.png,.webp,.bmp,.wav,.mp3,.m4a,.aac,.ogg,.flac"
+        onChange={(e) => {
+          const files = Array.from(e.currentTarget.files || [])
+          e.currentTarget.value = ''
+          void load(files)
+        }}
+      />
+      <button
+        className="import-main"
+        title={
+          browserBuild
+            ? 'Import into this browser. Videos append, other layers start at the playhead.'
+            : 'Copy media into this project. Videos append, other layers start at the playhead.'
+        }
+        disabled={!!status}
+        onClick={() => picker.current?.click()}
+      >
+        <Plus />
+        {status || 'Import media'}
+      </button>
+    </>
   )
 }

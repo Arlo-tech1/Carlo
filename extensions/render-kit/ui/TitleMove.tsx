@@ -185,6 +185,7 @@ export function TitleMove({
         aria-label={'Position layer ' + c.id}
         data-layer={c.id}
         data-media={c.kind === 'image' || c.kind === 'video' ? 'true' : undefined}
+        data-compact={width * scale < 0.18 || height * scale < 0.18 ? 'true' : undefined}
         style={{
           left: (x - slide) * 100 + '%',
           top: (y + rise) * 100 + '%',

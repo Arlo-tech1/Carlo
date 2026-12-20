@@ -133,6 +133,17 @@
 .move-title[data-media='true'] > svg {
   bottom: 5px;
 }
+.move-title[data-media='true'][data-compact='true'] [data-mode] {
+  right: -11px;
+  bottom: -11px;
+}
+.move-title[data-media='true'][data-compact='true'] [data-mode='rotate'] {
+  top: -11px;
+  bottom: auto;
+}
+.move-title[data-media='true'][data-compact='true'] > svg {
+  bottom: -26px;
+}
 .library .effect {
   overflow: hidden;
   position: relative;

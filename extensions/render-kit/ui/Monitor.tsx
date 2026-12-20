@@ -259,10 +259,8 @@ export function Monitor({
                 )
                   return
                 const handle = (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
-                const selectedClip = p.clips.find((c) => c.id === selected)
                 if (
                   handle === selected &&
-                  (selectedClip?.kind === 'text' || selectedClip?.kind === 'shape') &&
                   !e.altKey &&
                   !e.shiftKey &&
                   !e.metaKey &&
@@ -281,9 +279,6 @@ export function Monitor({
                     : hits[0]
                 if (!hit) return
                 const add = e.shiftKey || e.metaKey || e.ctrlKey
-                const onHandle =
-                  (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer') === hit
-                if (hit === selected && onHandle && !add && !e.altKey) return
                 if (add || !selectedIds?.includes(hit)) select?.(hit, add)
                 e.stopPropagation()
                 if (add) return

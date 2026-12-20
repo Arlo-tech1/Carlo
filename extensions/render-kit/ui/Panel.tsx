@@ -11,6 +11,7 @@ import { splitCue } from './timeline.ts'
 import { browserBuild, saveDraft } from './browserStorage.ts'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
+import { extract } from './audioTools.ts'
 import { changeLayer, blankCanvas } from '../src/edits.ts'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
@@ -123,6 +124,7 @@ export function Panel({
   const [movie, setMovie] = useState<Movie>()
   const [output, result] = useState<Output>()
   const [active, working] = useState<'preview' | 'export' | null>(null)
+  const [extracting, setExtracting] = useState('')
   const [progress, show] = useState<Progress>()
   const [width, resize] = useState(() =>
     clamp(Number(localStorage.getItem('arlo-review-width')) || 354, 304, 500),
@@ -521,6 +523,21 @@ export function Panel({
     choose('Layers')
     showInspector(true)
     toggle(false)
+  }
+  async function extractSelectedAudio(c: Clip) {
+    if (extracting || c.kind !== 'video' || c.locked) return
+    setExtracting(c.id)
+    try {
+      const source = p
+      const { copy } = await extract(source, c)
+      if (latest.current !== source) throw Error('The project changed. Select the video and retry.')
+      edit({ clips: [...source.clips.map((v) => (v.id === c.id ? { ...v, mute: true } : v)), copy] })
+      pick(copy.id)
+    } catch (e) {
+      error((e as Error).message)
+    } finally {
+      setExtracting('')
+    }
   }
   function perform(op: Operation, style?: Clip['animation']) {
     try {
@@ -1165,6 +1182,8 @@ export function Panel({
             undo={past.length ? undo : undefined}
             redo={future.length ? redo : undefined}
             action={timelineAction}
+            extractAudio={browserBuild ? extractSelectedAudio : undefined}
+            extracting={extracting}
             insert={insert}
             cueIndex={cueIndex}
             cue={(index, typing = true) => {

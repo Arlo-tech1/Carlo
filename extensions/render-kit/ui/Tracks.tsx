@@ -28,6 +28,7 @@ import {
   SkipBack,
   Blend,
   Maximize2,
+  AudioLines,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { Waveform } from './Waveform.tsx'
@@ -56,6 +57,8 @@ type Props = {
   playing: boolean
   cue: (i: number, typing?: boolean) => void
   action: (op: Operation) => void
+  extractAudio?: (clip: Clip) => Promise<void>
+  extracting?: string
   undo?: () => void
   redo?: () => void
   insert: (c: Clip, n: number) => void
@@ -95,6 +98,8 @@ export function Tracks({
   cue,
   cueIndex,
   action,
+  extractAudio,
+  extracting,
   undo,
   redo,
   insert,
@@ -115,6 +120,16 @@ export function Tracks({
   const drag = useRef<Gesture | null>(null)
   const activeCue = cueIndex === undefined ? undefined : p.captions[cueIndex]
   const selectedClip = activeCue ? undefined : p.clips.find((c) => c.id === selected)
+  useEffect(() => {
+    if (selectedClip?.kind !== 'audio') return
+    const id = requestAnimationFrame(() => {
+      const block = Array.from(scroller.current?.querySelectorAll<HTMLElement>('.edit-block') ?? []).find(
+        (element) => element.dataset.clipId === selected,
+      )
+      block?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [selected, selectedClip?.kind])
   const current = activeCue
     ? !!splitCue(activeCue, frame)
     : selectedClip && frame > selectedClip.start && frame < selectedClip.start + selectedClip.frames
@@ -346,6 +361,7 @@ export function Tracks({
     return (
       <div
         key={c.id}
+        data-clip-id={c.id}
         tabIndex={0}
         role="button"
         aria-label={'Edit ' + c.id}
@@ -480,6 +496,17 @@ export function Tracks({
         >
           <Copy />
         </IconButton>
+        {extractAudio && selectedClip?.kind === 'video' && (
+          <button
+            aria-label="Extract audio from selected video"
+            title="Separate the video's sound into an editable audio track"
+            disabled={!!extracting || selectedClip.locked}
+            onClick={() => void extractAudio(selectedClip)}
+          >
+            <AudioLines />
+            <span>{extracting === selectedClip.id ? 'Extracting…' : 'Extract audio'}</span>
+          </button>
+        )}
         <IconButton
           label={activeCue ? 'Delete selected caption' : 'Delete clip'}
           disabled={!activeCue && (locked || selectedClip?.id === 'Blank canvas')}

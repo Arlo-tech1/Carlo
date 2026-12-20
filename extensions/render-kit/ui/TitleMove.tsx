@@ -4,7 +4,7 @@ import type { Clip, Layer, Plan } from '../src/plan.ts'
 import { clamp } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import type { Director } from './director.ts'
-import { Move, RotateCw, Scaling } from 'lucide-react'
+import { Lock, Move, RotateCw, Scaling } from 'lucide-react'
 type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
 type Drag = { box: DOMRect; pointer: number; mode: string; x: number; y: number }
 type Props = {
@@ -124,8 +124,8 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
       {offset && x === 0.5 && <i className="center-guide vertical" />}
       {offset && y === 0.5 && <i className="center-guide horizontal" />}
       <div
-        className={'move-title' + (selected ? '' : ' move-unselected')}
-        title="Drag to position"
+        className={'move-title' + (selected ? '' : ' move-unselected') + (c.locked ? ' move-locked' : '')}
+        title={c.locked ? 'Position locked' : 'Drag to position'}
         aria-label={'Position layer ' + c.id}
         data-layer={c.id}
         style={{
@@ -172,7 +172,9 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
           />
         ) : (
           selected &&
-          !c.locked && (
+          (c.locked ? (
+            <Lock aria-label="Position locked" />
+          ) : (
             <>
               <Move />
               <i data-mode="rotate" title="Rotate">
@@ -182,7 +184,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
                 <Scaling />
               </i>
             </>
-          )
+          ))
         )}
       </div>
     </>

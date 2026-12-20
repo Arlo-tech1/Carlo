@@ -18,6 +18,7 @@ import {
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
 import { duration, seconds, layer } from '../src/plan.ts'
+import { positionClip } from './timeline.ts'
 import type { Plan, Clip } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
@@ -60,6 +61,18 @@ export function Monitor({
     [guides, guide] = useState(false)
   const [failure, fail] = useState('')
   const area = useRef<HTMLDivElement>(null)
+  const pending = useRef<
+    | {
+        pointer: number
+        clip: Clip
+        x: number
+        y: number
+        clientX: number
+        clientY: number
+        moved: boolean
+      }
+    | undefined
+  >(undefined)
   const count = duration(p)
   const [before, compare] = useState(false)
   useEffect(() => {
@@ -77,8 +90,10 @@ export function Monitor({
     p.clips.find(
       (c) =>
         c.id === selected &&
-        (c.kind === 'text' || c.kind === 'image' || c.kind === 'video' || ((transform || p.design) && c.kind !== 'audio')) &&
-        !c.locked &&
+        (c.kind === 'text' ||
+          c.kind === 'image' ||
+          c.kind === 'video' ||
+          ((transform || p.design) && c.kind !== 'audio')) &&
         !c.hidden &&
         frame >= c.start &&
         frame < c.start + c.frames,
@@ -169,6 +184,9 @@ export function Monitor({
           <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
             <Scan />
           </IconButton>
+          {p.design && (
+            <small className="canvas-tip">Click to select · Drag to move · Alt-click behind</small>
+          )}
         </div>
         <div className="ar-screen" ref={area}>
           <button className="exit-expanded" onClick={() => area.current?.classList.remove('expanded')}>
@@ -179,23 +197,111 @@ export function Monitor({
               className="ar-picture"
               onClick={() => menu && setMenu(undefined)}
               onPointerDownCapture={(e) => {
-                if (!director || playing || busy || e.button !== 0 ||
-                    (e.target as Element).closest('[data-mode], textarea')) return
+                if (
+                  !director ||
+                  playing ||
+                  busy ||
+                  e.button !== 0 ||
+                  (e.target as Element).closest('[data-mode], textarea')
+                )
+                  return
+                const handle = (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
+                const selectedClip = p.clips.find((c) => c.id === selected)
+                if (
+                  handle === selected &&
+                  (selectedClip?.kind === 'text' || selectedClip?.kind === 'shape') &&
+                  !e.altKey &&
+                  !e.shiftKey &&
+                  !e.metaKey &&
+                  !e.ctrlKey
+                )
+                  return
                 const rect = e.currentTarget.getBoundingClientRect()
-                const hit = director.hitTest(frame, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height)
-                if (hit && (hit !== selected || e.shiftKey || e.metaKey || e.ctrlKey)) {
-                  select?.(hit, e.shiftKey || e.metaKey || e.ctrlKey)
-                  e.stopPropagation()
+                const hits = director.hitTests(
+                  frame,
+                  (e.clientX - rect.left) / rect.width,
+                  (e.clientY - rect.top) / rect.height,
+                )
+                const hit =
+                  e.altKey && hits.length > 1
+                    ? hits[(hits.indexOf(selected ?? '') + 1) % hits.length]
+                    : hits[0]
+                if (!hit) return
+                const add = e.shiftKey || e.metaKey || e.ctrlKey
+                const onHandle =
+                  (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer') === hit
+                if (hit === selected && onHandle && !add && !e.altKey) return
+                select?.(hit, add)
+                e.stopPropagation()
+                if (add) return
+                const clip = p.clips.find((c) => c.id === hit)
+                if (!clip || clip.locked) return
+                const current = layer(clip, frame)
+                pending.current = {
+                  pointer: e.pointerId,
+                  clip,
+                  x: current.x,
+                  y: current.y,
+                  clientX: e.clientX,
+                  clientY: e.clientY,
+                  moved: false,
                 }
+                e.currentTarget.setPointerCapture(e.pointerId)
+                e.preventDefault()
+              }}
+              onPointerMoveCapture={(e) => {
+                const drag = pending.current
+                if (!drag || drag.pointer !== e.pointerId || !director) return
+                if (Math.hypot(e.clientX - drag.clientX, e.clientY - drag.clientY) < 2 && !drag.moved)
+                  return
+                drag.moved = true
+                const rect = e.currentTarget.getBoundingClientRect()
+                director.frame(frame, director.canvas, {
+                  id: drag.clip.id,
+                  x: Math.max(0, Math.min(1, drag.x + (e.clientX - drag.clientX) / rect.width)),
+                  y: Math.max(0, Math.min(1, drag.y + (e.clientY - drag.clientY) / rect.height)),
+                  scale: layer(drag.clip, frame).scale,
+                  rotation: layer(drag.clip, frame).rotation,
+                })
+                e.stopPropagation()
+              }}
+              onPointerUpCapture={(e) => {
+                const drag = pending.current
+                if (!drag || drag.pointer !== e.pointerId) return
+                pending.current = undefined
+                if (drag.moved) {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  position(
+                    positionClip(
+                      drag.clip,
+                      frame,
+                      Math.max(0, Math.min(1, drag.x + (e.clientX - drag.clientX) / rect.width)),
+                      Math.max(0, Math.min(1, drag.y + (e.clientY - drag.clientY) / rect.height)),
+                    ),
+                  )
+                } else director?.frame(frame)
+                e.stopPropagation()
+              }}
+              onPointerCancelCapture={() => {
+                pending.current = undefined
+                director?.frame(frame)
               }}
               onContextMenu={
                 p.design
                   ? (e) => {
                       e.preventDefault()
                       const rect = e.currentTarget.getBoundingClientRect()
-                      const hit = director?.hitTest(frame, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height)
-                      if (hit) select?.(hit)
-                      setMenu({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+                      const hit = director?.hitTest(
+                        frame,
+                        (e.clientX - rect.left) / rect.width,
+                        (e.clientY - rect.top) / rect.height,
+                      )
+                      if (!hit) return setMenu(undefined)
+                      select?.(hit)
+                      setMenu({
+                        x: Math.max(0, Math.min(e.clientX - rect.left, rect.width - 168)),
+                        y: Math.max(0, Math.min(e.clientY - rect.top, rect.height - 180)),
+                      })
                     }
                   : undefined
               }
@@ -208,7 +314,24 @@ export function Monitor({
                 <canvas
                   aria-label="Live composition"
                   ref={screen}
-                  onClick={p.design ? undefined : toggle}
+                  onClick={
+                    p.design
+                      ? undefined
+                      : (e) => {
+                          if (!playing && director) {
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            if (
+                              director.hitTest(
+                                frame,
+                                (e.clientX - rect.left) / rect.width,
+                                (e.clientY - rect.top) / rect.height,
+                              )
+                            )
+                              return
+                          }
+                          toggle()
+                        }
+                  }
                   width={Math.round(p.width * Math.min(1, 1200 / Math.max(p.width, p.height)))}
                   height={Math.round(p.height * Math.min(1, 1200 / Math.max(p.width, p.height)))}
                 />

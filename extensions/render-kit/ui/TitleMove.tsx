@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { Clip, Layer, Plan } from '../src/plan.ts'
 import { clamp } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
+import { snapCanvas } from './canvasSnap.ts'
 import type { Director } from './director.ts'
 import { Lock, Move, RotateCw, Scaling } from 'lucide-react'
 type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
@@ -19,10 +20,24 @@ type Props = {
 export function TitleMove({ plan, selection, director, frame, commit, selected = true, select }: Props) {
   const drag = useRef<Drag | undefined>(undefined)
   const [offset, move] = useState<Pose>()
+  const [guides, guide] = useState<{ x?: number; y?: number }>()
   const [editing, setEditing] = useState(false)
   const [draft, write] = useState('')
   const c = selection.clip,
     { x, y, scale, rotation } = offset ?? selection
+  useEffect(() => {
+    function cancel(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || !drag.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      drag.current = undefined
+      move(undefined)
+      guide(undefined)
+      director.frame(frame)
+    }
+    window.addEventListener('keydown', cancel, true)
+    return () => window.removeEventListener('keydown', cancel, true)
+  }, [director, frame])
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
     if (editing) return
@@ -42,10 +57,6 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
   function point(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current!,
       box = d.box
-    const axis = (name: 'x' | 'y', n: number, size: number) => {
-      const v = selection[name] + (n - d[name]) / size
-      return !e.altKey && Math.abs(v - 0.5) * size < 5 ? 0.5 : clamp(Math.round(v * 10000) / 10000, 0, 1)
-    }
     const a = box.left + box.width * selection.x,
       b = box.top + box.height * selection.y
     const next = { x: selection.x, y: selection.y, rotation: selection.rotation, scale: selection.scale }
@@ -66,23 +77,36 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
         20,
       )
     else {
-      next.x = axis('x', e.clientX, box.width)
-      next.y = axis('y', e.clientY, box.height)
+      const snapped = snapCanvas(
+        plan,
+        c,
+        frame,
+        selection.x + (e.clientX - d.x) / box.width,
+        selection.y + (e.clientY - d.y) / box.height,
+        box.width,
+        box.height,
+        e.altKey,
+      )
+      next.x = snapped.x
+      next.y = snapped.y
+      return { next, guides: { x: snapped.guideX, y: snapped.guideY } }
     }
-    return next
+    return { next }
   }
   function update(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
-    const next = point(e)
+    const { next, guides } = point(e)
     move(next)
+    guide(guides)
     director.frame(frame, director.canvas, { id: c.id, ...next })
   }
   function stop(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
     const d = drag.current,
-      next = point(e)
+      { next } = point(e)
     drag.current = undefined
     move(undefined)
+    guide(undefined)
     if (e.type !== 'pointerup' || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 2) {
       director.frame(frame)
       return
@@ -121,18 +145,23 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
   const slide = c.animation === 'slide' ? (1 - progress) ** 3 * 0.25 * scale : 0
   return (
     <>
-      {offset && x === 0.5 && <i className="center-guide vertical" />}
-      {offset && y === 0.5 && <i className="center-guide horizontal" />}
+      {offset && guides?.x !== undefined && (
+        <i className="center-guide vertical" style={{ left: guides.x * 100 + '%' }} />
+      )}
+      {offset && guides?.y !== undefined && (
+        <i className="center-guide horizontal" style={{ top: guides.y * 100 + '%' }} />
+      )}
       <div
         className={'move-title' + (selected ? '' : ' move-unselected') + (c.locked ? ' move-locked' : '')}
         title={c.locked ? 'Position locked' : 'Drag to position'}
         aria-label={'Position layer ' + c.id}
         data-layer={c.id}
+        data-media={c.kind === 'image' || c.kind === 'video' ? 'true' : undefined}
         style={{
           left: (x - slide) * 100 + '%',
           top: (y + rise) * 100 + '%',
-          width: clamp(width * scale, 0.07, 0.93) * 100 + '%',
-          height: clamp(height * scale, 0.04, 0.88) * 100 + '%',
+          width: clamp(width * scale, 0.04, 1) * 100 + '%',
+          height: clamp(height * scale, 0.04, 1) * 100 + '%',
           transform: 'translate(-50%,-50%) rotate(' + rotation + 'deg)',
         }}
         onPointerDown={start}

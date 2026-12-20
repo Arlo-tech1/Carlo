@@ -122,6 +122,17 @@
   height: 14px;
   pointer-events: none;
 }
+.move-title[data-media='true'] [data-mode] {
+  right: 5px;
+  bottom: 5px;
+}
+.move-title[data-media='true'] [data-mode='rotate'] {
+  top: 5px;
+  bottom: auto;
+}
+.move-title[data-media='true'] > svg {
+  bottom: 5px;
+}
 .library .effect {
   overflow: hidden;
   position: relative;

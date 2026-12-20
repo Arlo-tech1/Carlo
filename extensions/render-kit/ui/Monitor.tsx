@@ -19,6 +19,7 @@ import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
 import { duration, seconds, layer } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
+import { snapCanvas } from './canvasSnap.ts'
 import type { Plan, Clip } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
@@ -60,6 +61,7 @@ export function Monitor({
     [muted, mute] = useState(false),
     [guides, guide] = useState(false)
   const [failure, fail] = useState('')
+  const [snapGuides, showSnapGuides] = useState<{ x?: number; y?: number }>()
   const area = useRef<HTMLDivElement>(null)
   const pending = useRef<
     | {
@@ -104,6 +106,18 @@ export function Monitor({
   const screen = useRef<HTMLCanvasElement>(null)
   const current = useRef(frame)
   current.current = frame
+  useEffect(() => {
+    function cancel(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || !pending.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      pending.current = undefined
+      showSnapGuides(undefined)
+      director?.frame(current.current)
+    }
+    window.addEventListener('keydown', cancel, true)
+    return () => window.removeEventListener('keydown', cancel, true)
+  }, [director])
   useEffect(() => {
     if (!director) return
     director.canvas = screen.current!
@@ -256,10 +270,21 @@ export function Monitor({
                   return
                 drag.moved = true
                 const rect = e.currentTarget.getBoundingClientRect()
+                const snapped = snapCanvas(
+                  p,
+                  drag.clip,
+                  frame,
+                  drag.x + (e.clientX - drag.clientX) / rect.width,
+                  drag.y + (e.clientY - drag.clientY) / rect.height,
+                  rect.width,
+                  rect.height,
+                  e.altKey,
+                )
+                showSnapGuides({ x: snapped.guideX, y: snapped.guideY })
                 director.frame(frame, director.canvas, {
                   id: drag.clip.id,
-                  x: Math.max(0, Math.min(1, drag.x + (e.clientX - drag.clientX) / rect.width)),
-                  y: Math.max(0, Math.min(1, drag.y + (e.clientY - drag.clientY) / rect.height)),
+                  x: snapped.x,
+                  y: snapped.y,
                   scale: layer(drag.clip, frame).scale,
                   rotation: layer(drag.clip, frame).rotation,
                 })
@@ -269,21 +294,26 @@ export function Monitor({
                 const drag = pending.current
                 if (!drag || drag.pointer !== e.pointerId) return
                 pending.current = undefined
+                showSnapGuides(undefined)
                 if (drag.moved) {
                   const rect = e.currentTarget.getBoundingClientRect()
-                  position(
-                    positionClip(
-                      drag.clip,
-                      frame,
-                      Math.max(0, Math.min(1, drag.x + (e.clientX - drag.clientX) / rect.width)),
-                      Math.max(0, Math.min(1, drag.y + (e.clientY - drag.clientY) / rect.height)),
-                    ),
+                  const snapped = snapCanvas(
+                    p,
+                    drag.clip,
+                    frame,
+                    drag.x + (e.clientX - drag.clientX) / rect.width,
+                    drag.y + (e.clientY - drag.clientY) / rect.height,
+                    rect.width,
+                    rect.height,
+                    e.altKey,
                   )
+                  position(positionClip(drag.clip, frame, snapped.x, snapped.y))
                 } else director?.frame(frame)
                 e.stopPropagation()
               }}
               onPointerCancelCapture={() => {
                 pending.current = undefined
+                showSnapGuides(undefined)
                 director?.frame(frame)
               }}
               onContextMenu={
@@ -358,6 +388,12 @@ export function Monitor({
                     onError={() => fail('This browser cannot play this preview. Use Edge or Chrome.')}
                   />
                 )
+              )}
+              {director && snapGuides?.x !== undefined && (
+                <i className="center-guide vertical" style={{ left: snapGuides.x * 100 + '%' }} />
+              )}
+              {director && snapGuides?.y !== undefined && (
+                <i className="center-guide horizontal" style={{ top: snapGuides.y * 100 + '%' }} />
               )}
               {director &&
                 handles.map((c) => (

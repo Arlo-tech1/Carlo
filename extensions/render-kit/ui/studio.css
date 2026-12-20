@@ -705,6 +705,39 @@
 .editor.design-mode .move-title {
   z-index: 2;
 }
+.editor.design-mode .canvas-selection-bar {
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 24px);
+  padding: 5px;
+  border: 1px solid #5d5870;
+  border-radius: 10px;
+  background: #24242ef2;
+  box-shadow: 0 8px 24px #0007;
+}
+.editor.design-mode .canvas-selection-bar > span {
+  overflow: hidden;
+  max-width: 140px;
+  padding-inline: 8px;
+  color: #f1eeff;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor.design-mode .canvas-selection-bar button {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+}
+.editor.design-mode .canvas-selection-bar button:disabled {
+  opacity: 0.4;
+}
 .editor.design-mode .move-title.move-unselected {
   border-color: transparent;
   box-shadow: none;

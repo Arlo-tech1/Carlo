@@ -256,7 +256,9 @@ export class Director {
   frame(
     n: number,
     canvas = this.canvas,
-    position?: { id: string; x: number; y: number; scale: number; rotation: number },
+    position?:
+      | { id: string; x: number; y: number; scale: number; rotation: number }
+      | { id: string; x: number; y: number; scale: number; rotation: number }[],
   ) {
     if (!this.evaluate || !this.plan || !canvas) return
     const p = this.plan,
@@ -269,11 +271,16 @@ export class Director {
     if (p.transparent) ctx.clearRect(0, 0, p.width, p.height)
     else ctx.fillRect(0, 0, p.width, p.height)
     for (const l of layers) {
-      if (l.clip.id === position?.id) {
-        l.x = position.x
-        l.y = position.y
-        l.scale = position.scale
-        l.rotation = position.rotation
+      const pose = Array.isArray(position)
+        ? position.find((v) => v.id === l.clip.id)
+        : position?.id === l.clip.id
+          ? position
+          : undefined
+      if (pose) {
+        l.x = pose.x
+        l.y = pose.y
+        l.scale = pose.scale
+        l.rotation = pose.rotation
       }
       const src = this.sync(l, p, seen)
       if (!l.clip.hidden && l.clip.kind !== 'audio') {

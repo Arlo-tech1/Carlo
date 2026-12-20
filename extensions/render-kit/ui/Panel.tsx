@@ -794,6 +794,7 @@ export function Panel({
           selectedIds={picked.map((c) => c.id)}
           select={(id, add) => pick(id, add || (p.design && multiMode))}
           action={(op) => {
+            if (op === 'lock' || op === 'unlock') return changeGroup(op)
             const c = p.clips.find((v) => v.id === selected)
             if (!c || c.locked) return
             if (op === 'duplicate' || op === 'delete') return timelineAction({ type: op })

@@ -3,7 +3,7 @@ import type { PointerEvent } from 'react'
 import type { Clip, Layer, Plan } from '../src/plan.ts'
 import { clamp } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
-import { snapCanvas } from './canvasSnap.ts'
+import { previewMove, snapCanvas } from './canvasSnap.ts'
 import type { Director } from './director.ts'
 import { Lock, Move, RotateCw, Scaling } from 'lucide-react'
 type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
@@ -15,16 +15,37 @@ type Props = {
   frame: number
   commit: (clip: Clip) => void
   selected?: boolean
+  selectedIds?: string[]
+  editRequest?: number
   select?: (id: string, add?: boolean) => void
 }
-export function TitleMove({ plan, selection, director, frame, commit, selected = true, select }: Props) {
+export function TitleMove({
+  plan,
+  selection,
+  director,
+  frame,
+  commit,
+  selected = true,
+  selectedIds,
+  editRequest = 0,
+  select,
+}: Props) {
   const drag = useRef<Drag | undefined>(undefined)
   const [offset, move] = useState<Pose>()
   const [guides, guide] = useState<{ x?: number; y?: number }>()
   const [editing, setEditing] = useState(false)
   const [draft, write] = useState('')
+  const lastEditRequest = useRef(editRequest)
   const c = selection.clip,
     { x, y, scale, rotation } = offset ?? selection
+  useEffect(() => {
+    if (lastEditRequest.current === editRequest) return
+    lastEditRequest.current = editRequest
+    if (c.kind === 'text' && !c.locked) {
+      write(c.text ?? '')
+      setEditing(true)
+    }
+  }, [editRequest, c])
   useEffect(() => {
     function cancel(e: KeyboardEvent) {
       if (e.key !== 'Escape' || !drag.current) return
@@ -42,7 +63,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
     if (e.button !== 0 || drag.current) return
     if (editing) return
     if (!selected) select?.(c.id, e.shiftKey || e.metaKey || e.ctrlKey)
-    if (c.locked) return
+    if (c.locked || selectedIds?.some((id) => plan.clips.find((v) => v.id === id)?.locked)) return
     e.preventDefault()
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -86,6 +107,7 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
         box.width,
         box.height,
         e.altKey,
+        selectedIds,
       )
       next.x = snapped.x
       next.y = snapped.y
@@ -98,7 +120,13 @@ export function TitleMove({ plan, selection, director, frame, commit, selected =
     const { next, guides } = point(e)
     move(next)
     guide(guides)
-    director.frame(frame, director.canvas, { id: c.id, ...next })
+    director.frame(
+      frame,
+      director.canvas,
+      drag.current?.mode === 'move'
+        ? previewMove(plan, selectedIds ?? [c.id], c, frame, next.x, next.y)
+        : { id: c.id, ...next },
+    )
   }
   function stop(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return

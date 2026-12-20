@@ -14,12 +14,17 @@ import {
   RefreshCw,
   Scan,
   Film,
+  Copy,
+  Lock,
+  LockOpen,
+  Trash2,
+  Type,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
 import { duration, seconds, layer } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
-import { snapCanvas } from './canvasSnap.ts'
+import { previewMove, snapCanvas } from './canvasSnap.ts'
 import type { Plan, Clip } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
@@ -28,7 +33,7 @@ type Props = {
   selected?: string
   selectedIds?: string[]
   select?: (id: string, add?: boolean) => void
-  action?: (op: 'duplicate' | 'delete' | 'front' | 'back') => void
+  action?: (op: 'duplicate' | 'delete' | 'front' | 'back' | 'lock' | 'unlock') => void
   position: (c: Clip) => void
   movie?: Movie
   plan: Plan
@@ -67,6 +72,7 @@ export function Monitor({
     | {
         pointer: number
         clip: Clip
+        members: string[]
         x: number
         y: number
         clientX: number
@@ -84,6 +90,7 @@ export function Monitor({
     }
   }, [before, director])
   const [transform, setTransform] = useState(false)
+  const [editTextRequest, requestTextEdit] = useState(0)
   const [menu, setMenu] = useState<{ x: number; y: number }>()
   const title =
     director &&
@@ -101,6 +108,8 @@ export function Monitor({
         frame < c.start + c.frames,
     )
   const handles = title ? [title] : []
+  const selectionLocked =
+    selectedIds?.some((id) => p.clips.find((c) => c.id === id)?.locked) ?? !!(title && title.locked)
   useEffect(() => onPlay(playing), [playing, onPlay])
   const dirty = movie && movie.source !== p
   const screen = useRef<HTMLCanvasElement>(null)
@@ -203,6 +212,36 @@ export function Monitor({
           )}
         </div>
         <div className="ar-screen" ref={area}>
+          {p.design && title && (
+            <div className="canvas-selection-bar" aria-label="Selected layer actions">
+              <span title={title.id}>{title.id}</span>
+              {title.kind === 'text' && !selectionLocked && (
+                <IconButton label="Edit selected text" click={() => requestTextEdit((n) => n + 1)}>
+                  <Type />
+                </IconButton>
+              )}
+              <IconButton
+                label="Duplicate selected layer"
+                disabled={selectionLocked}
+                click={() => action?.('duplicate')}
+              >
+                <Copy />
+              </IconButton>
+              <IconButton
+                label={selectionLocked ? 'Unlock selected layers' : 'Lock selected layers'}
+                click={() => action?.(selectionLocked ? 'unlock' : 'lock')}
+              >
+                {selectionLocked ? <LockOpen /> : <Lock />}
+              </IconButton>
+              <IconButton
+                label="Delete selected layer"
+                disabled={selectionLocked || title.id === 'Blank canvas'}
+                click={() => action?.('delete')}
+              >
+                <Trash2 />
+              </IconButton>
+            </div>
+          )}
           <button className="exit-expanded" onClick={() => area.current?.classList.remove('expanded')}>
             Close
           </button>
@@ -245,15 +284,17 @@ export function Monitor({
                 const onHandle =
                   (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer') === hit
                 if (hit === selected && onHandle && !add && !e.altKey) return
-                select?.(hit, add)
+                if (add || !selectedIds?.includes(hit)) select?.(hit, add)
                 e.stopPropagation()
                 if (add) return
                 const clip = p.clips.find((c) => c.id === hit)
-                if (!clip || clip.locked) return
+                const members = selectedIds?.includes(hit) ? selectedIds : [hit]
+                if (!clip || members.some((id) => p.clips.find((c) => c.id === id)?.locked)) return
                 const current = layer(clip, frame)
                 pending.current = {
                   pointer: e.pointerId,
                   clip,
+                  members,
                   x: current.x,
                   y: current.y,
                   clientX: e.clientX,
@@ -279,15 +320,14 @@ export function Monitor({
                   rect.width,
                   rect.height,
                   e.altKey,
+                  drag.members,
                 )
                 showSnapGuides({ x: snapped.guideX, y: snapped.guideY })
-                director.frame(frame, director.canvas, {
-                  id: drag.clip.id,
-                  x: snapped.x,
-                  y: snapped.y,
-                  scale: layer(drag.clip, frame).scale,
-                  rotation: layer(drag.clip, frame).rotation,
-                })
+                director.frame(
+                  frame,
+                  director.canvas,
+                  previewMove(p, drag.members, drag.clip, frame, snapped.x, snapped.y),
+                )
                 e.stopPropagation()
               }}
               onPointerUpCapture={(e) => {
@@ -306,6 +346,7 @@ export function Monitor({
                     rect.width,
                     rect.height,
                     e.altKey,
+                    drag.members,
                   )
                   position(positionClip(drag.clip, frame, snapped.x, snapped.y))
                 } else director?.frame(frame)
@@ -405,6 +446,8 @@ export function Monitor({
                     frame={frame}
                     commit={position}
                     selected={selectedIds?.includes(c.id) ?? c.id === selected}
+                    selectedIds={selectedIds}
+                    editRequest={editTextRequest}
                     select={select}
                   />
                 ))}

@@ -24,25 +24,31 @@ export function ImportMedia({
     if (!files.length || status) return
     try {
       const assets = []
-      for (const f of files) {
-        set('Copying ' + (assets.length + 1) + ' / ' + files.length)
-        if (browserBuild) {
-          const data = await ingest(f)
+      const failures: string[] = []
+      for (const [index, f] of files.entries()) {
+        set('Copying ' + (index + 1) + ' / ' + files.length)
+        try {
+          if (browserBuild) {
+            const data = await ingest(f)
+            assets.push({ ...data, label: f.name })
+            continue
+          }
+          const res = await fetch(endpoint + 'import', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'X-Asset-Name': encodeURIComponent(f.name),
+            },
+            body: f,
+          })
+          const data = await res.json()
+          if (!res.ok) throw Error(f.name + ' · ' + data.error)
           assets.push({ ...data, label: f.name })
-          continue
+        } catch (e) {
+          failures.push(f.name + ' — ' + (e instanceof Error ? e.message : String(e)))
         }
-        const res = await fetch(endpoint + 'import', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-Asset-Name': encodeURIComponent(f.name),
-          },
-          body: f,
-        })
-        const data = await res.json()
-        if (!res.ok) throw Error(f.name + ' · ' + data.error)
-        assets.push({ ...data, label: f.name })
       }
+      if (!assets.length) throw Error(failures.join('\n'))
       const p = current.current
       const empty =
         p.clips.length === 1 &&
@@ -74,6 +80,8 @@ export function ImportMedia({
       const extras = added.filter((c) => c.kind !== 'video')
       const next = parsePlan({ ...p, clips: p.design ? [...extras, ...clips] : [...clips, ...extras] })
       commit(next, (videos[0] || added[0]).id)
+      if (failures.length)
+        fail('Imported ' + assets.length + ' of ' + files.length + '. ' + failures.join('\n'))
     } catch (e) {
       fail(String(e))
     } finally {

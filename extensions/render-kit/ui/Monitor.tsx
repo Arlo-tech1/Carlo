@@ -82,6 +82,8 @@ export function Monitor({
     | undefined
   >(undefined)
   const count = duration(p)
+  const [draftQuality, setDraftQuality] = useState(false)
+  const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
   const [before, compare] = useState(false)
   useEffect(() => {
     if (director) {
@@ -138,7 +140,7 @@ export function Monitor({
   }, [director, p, update])
   useEffect(() => {
     if (director && !director.playing && !busy) director.frame(frame)
-  }, [director, frame, playing, busy])
+  }, [director, frame, playing, busy, previewScale])
   useEffect(() => {
     director?.mute(muted)
   }, [director, muted])
@@ -183,6 +185,15 @@ export function Monitor({
                 : 'Offline render'}
           </span>
           <span className="ar-push" />
+          {director && (
+            <button
+              aria-pressed={draftQuality}
+              title="Reduce preview resolution for smoother editing"
+              onClick={() => setDraftQuality(!draftQuality)}
+            >
+              Draft preview
+            </button>
+          )}
           {dirty && <small className="ar-warn">Changes pending</small>}
           {!director && (
             <button className={dirty ? 'ar-highlight' : ''} disabled={busy} onClick={run}>
@@ -259,14 +270,7 @@ export function Monitor({
                 )
                   return
                 const handle = (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
-                if (
-                  handle === selected &&
-                  !e.altKey &&
-                  !e.shiftKey &&
-                  !e.metaKey &&
-                  !e.ctrlKey
-                )
-                  return
+                if (handle === selected && !e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) return
                 const rect = e.currentTarget.getBoundingClientRect()
                 const hits = director.hitTests(
                   frame,
@@ -398,8 +402,8 @@ export function Monitor({
                           toggle()
                         }
                   }
-                  width={Math.round(p.width * Math.min(1, 1200 / Math.max(p.width, p.height)))}
-                  height={Math.round(p.height * Math.min(1, 1200 / Math.max(p.width, p.height)))}
+                  width={Math.round(p.width * previewScale)}
+                  height={Math.round(p.height * previewScale)}
                 />
               ) : (
                 movie && (

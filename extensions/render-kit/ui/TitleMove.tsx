@@ -166,7 +166,7 @@ export function TitleMove({
     c.kind === 'shape'
       ? c.h! / plan.height
       : c.kind === 'text'
-        ? (lines.length * c.size * 1.38) / plan.height
+        ? (lines.length * c.size * ((c.lineHeight ?? 1.24) + 0.14)) / plan.height
         : factor
   const progress = selection.intro
   const rise = c.animation === 'rise' ? ((1 - progress) ** 3 * c.size * scale) / plan.height : 0

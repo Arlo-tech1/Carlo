@@ -26,7 +26,36 @@ async function store<T>(key: string, value?: T) {
     t.onabort = () => reject(t.error)
   })
 }
-export const saveDraft = (id: string, p: Plan) => store('plan/' + id, p)
+export type Revision = { time: number; plan: Plan }
+export async function revisions(id: string) {
+  return (await store<Revision[]>('history/' + id)) ?? []
+}
+// Keep the previous changed draft as a recovery point, at most once per minute.
+// Plans share the existing media blobs. Save the checkpoint and draft atomically.
+export async function saveDraft(id: string, plan: Plan) {
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite')
+    const files = tx.objectStore('files')
+    const key = 'plan/' + id
+    const previous = files.get(key)
+    const history = files.get('history/' + id)
+    history.onsuccess = () => {
+      const old = (previous.result ?? (id === 'sample' ? demo : undefined)) as Plan | undefined
+      const list: Revision[] = history.result ?? []
+      const time = Date.now()
+      if (
+        old &&
+        (!list.length || time - list[0].time >= 60000) &&
+        JSON.stringify(old) !== JSON.stringify(plan)
+      )
+        files.put([{ time, plan: old }, ...list.slice(0, 7)], 'history/' + id)
+      files.put(plan, key)
+    }
+    tx.onabort = () => reject(tx.error ?? Error('Project save interrupted'))
+    tx.oncomplete = () => resolve()
+  })
+}
 export async function projects() {
   const db = await database()
   return new Promise<{ id: string; plan: Plan }[]>((resolve, reject) => {

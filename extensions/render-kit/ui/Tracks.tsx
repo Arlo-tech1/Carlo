@@ -696,7 +696,7 @@ export function Tracks({
                             className="close-gap"
                             key={'gap' + j}
                             aria-label={'Close gap before ' + c.id}
-                            title="Close gap on the visual track"
+                            title={`Move ${row.items.length - j} visual clip(s) left by ${c.start - left} frames. Audio and captions stay in place.`}
                             style={{ left: percent((left + c.start) / 2) }}
                             onClick={() => {
                               try {

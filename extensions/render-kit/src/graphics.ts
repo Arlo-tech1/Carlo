@@ -27,6 +27,13 @@ function wrap(ctx: Context, text: string, width: number) {
   }
   return lines
 }
+export function captionScale(ctx: CanvasRenderingContext2D, plan: Plan, cue: Cue) {
+  const size = plan.captionSize ?? Math.min(plan.height * 0.049, plan.width * 0.055)
+  const bold = plan.captionStyle === 'bold'
+  ctx.font = (bold ? '900 ' : '700 ') + size + 'px Inter, sans-serif'
+  const lines = wrap(ctx, bold ? cue.text.toUpperCase() : cue.text, plan.width * 0.84)
+  return Math.min(1, (plan.height * 0.34) / (lines.length * size * 1.24))
+}
 function type(
   ctx: Context,
   text: string,
@@ -39,6 +46,8 @@ function type(
   font = 'Inter',
   active = -1,
   accent = '#ffd95a',
+  lineHeight = 1.24,
+  align: 'left' | 'center' | 'right' = 'center',
 ) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -47,7 +56,8 @@ function type(
       ? weight + ' ' + size + 'px ' + font + ', sans-serif'
       : size + 'px ArloInter' + weight + ', sans-serif'
   const lines = wrap(ctx, text, maxWidth)
-  const leading = size * 1.24
+  const leading = size * lineHeight
+  const blockWidth = Math.max(...lines.map((line) => ctx.measureText(line).width))
   if (captionHeight) {
     // Anchor the bottom line above the lower safe margin. Scale long cues to fit.
     const factor = Math.min(1, captionHeight / (lines.length * leading))
@@ -70,7 +80,13 @@ function type(
   lines.forEach((line, i) => {
     const y = (i - (lines.length - 1) / 2) * leading
     if (active < 0) {
-      ctx.fillText(line, 0, y, maxWidth)
+      ctx.textAlign = align
+      ctx.fillText(
+        line,
+        align === 'left' ? -blockWidth / 2 : align === 'right' ? blockWidth / 2 : 0,
+        y,
+        maxWidth,
+      )
       return
     }
     ctx.textAlign = 'left'
@@ -104,7 +120,21 @@ function title(ctx: Context, l: Layer, p: Plan) {
         l.opacity * t * (c.transition === 'dissolve' || c.transition === 'zoom' ? l.transition : 1)
   }
   ctx.letterSpacing = spacing + 'px'
-  type(ctx, text, c.size, 900, c.color, p.width * 0.92, false, 0, c.font)
+  type(
+    ctx,
+    text,
+    c.size,
+    900,
+    c.color,
+    p.width * 0.92,
+    false,
+    0,
+    c.font,
+    -1,
+    undefined,
+    c.lineHeight,
+    c.align,
+  )
 }
 function entrance(ctx: Context, l: Layer, w: number, h: number) {
   const t = l.transition

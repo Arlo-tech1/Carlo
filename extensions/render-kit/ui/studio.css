@@ -670,6 +670,9 @@
 .carlo-actions button {
   font-size: 12px;
 }
+.draft-status time {
+  margin-inline-start: 0.35em;
+}
 @media (max-width: 1160px) {
   .editor .ask-carlo span,
   .editor header .save-plan span {

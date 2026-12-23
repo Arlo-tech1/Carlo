@@ -8,7 +8,7 @@ import { Tracks } from './Tracks.tsx'
 import { usePreviews } from './previews.ts'
 import type { Operation } from '../src/edits.ts'
 import { splitCue } from './timeline.ts'
-import { browserBuild, saveDraft } from './browserStorage.ts'
+import { backup, browserBuild, saveDraft } from './browserStorage.ts'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
 import { extract } from './audioTools.ts'
@@ -34,7 +34,16 @@ import {
   Scissors,
   Image,
 } from 'lucide-react'
-import { dimensions, duration, seconds, parsePlan, optionsSchema, clamp, layer } from '../src/plan.ts'
+import {
+  dimensions,
+  duration,
+  range,
+  seconds,
+  parsePlan,
+  optionsSchema,
+  clamp,
+  layer,
+} from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import type { Settings, Plan, Clip } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
@@ -72,7 +81,9 @@ export function Panel({
     ? (['mp4', 'webm', 'png'] as const).filter(
         (f) =>
           f === 'png' ||
-          (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('video/' + f)),
+          (typeof HTMLCanvasElement.prototype.captureStream === 'function' &&
+            typeof MediaRecorder !== 'undefined' &&
+            MediaRecorder.isTypeSupported('video/' + f)),
       )
     : ['mp4', 'mov', 'webm', 'png']
 
@@ -205,7 +216,21 @@ export function Panel({
     to = settings.to ?? count
   const size = dimensions(p, scale)
   const png = format === 'png'
-  const [saved, saveStatus] = useState(browserBuild ? 'On this device' : 'Local project')
+  const [saveMessage, saveStatus] = useState(browserBuild ? 'On this device' : 'Local project')
+  const [persistedPlan, markPersisted] = useState(initial)
+  const saved =
+    p !== persistedPlan && !['Invalid draft', 'Save failed'].includes(saveMessage)
+      ? 'Saving…'
+      : saveMessage
+  const [lastSaved, setLastSaved] = useState<Date>()
+  const [backingUp, setBackingUp] = useState(false)
+  const [exact, setExact] = useState(false)
+  useEffect(() => {
+    if (!['Saving…', 'Invalid draft', 'Save failed'].includes(saved)) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [saved])
   const pending = useRef(Promise.resolve())
   const latest = useRef(p)
   latest.current = p
@@ -215,6 +240,8 @@ export function Panel({
       .then(async () => {
         if (director && projectId) {
           await saveDraft(projectId, valid)
+          markPersisted(plan)
+          setLastSaved(new Date())
           if (plan === latest.current) saveStatus(manual ? 'Plan downloaded' : 'Saved on device')
           return
         }
@@ -225,6 +252,7 @@ export function Panel({
         })
         const body = await res.json()
         if (!res.ok) throw Error(body.error)
+        markPersisted(plan)
         if (plan === latest.current) saveStatus(manual ? 'Version saved' : 'Autosaved')
       })
       .catch((e) => {
@@ -276,7 +304,6 @@ export function Panel({
     player.current?.pause()
     director?.pause()
     if (!preview) {
-      result(undefined)
       choose('Output')
     }
     try {
@@ -300,12 +327,24 @@ export function Panel({
               seconds: (performance.now() - started) / 1000,
             })
           },
+          exact,
         )
+        const details = png
+          ? ''
+          : await (await import('./encode.ts')).inspectVideo(blob, plan, range(plan, settings), exact)
+        ctl.signal.throwIfAborted()
         result({
           href: URL.createObjectURL(blob),
           source: p,
           file: clean(name) + (png ? '-' + frame : '') + '.' + format,
-          summary: size.width + ' × ' + size.height + ' · ' + (blob.size / 1e6).toFixed(2) + ' MB',
+          summary:
+            size.width +
+            ' × ' +
+            size.height +
+            ' · ' +
+            (blob.size / 1e6).toFixed(2) +
+            ' MB' +
+            (details ? ' · ' + details : ''),
         })
         return
       }
@@ -695,9 +734,12 @@ export function Panel({
             <Pencil />
           </button>
         )}
-        <small className="draft-status">
+        <small className="draft-status" title={lastSaved?.toLocaleString()}>
           <FolderCheck size={14} />
-          {saved}
+          <span>{saved}</span>
+          {saved === 'Saved on device' && lastSaved && (
+            <time>{lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+          )}
         </small>
         <span className="ar-push" />
         <button
@@ -755,9 +797,31 @@ export function Panel({
         <IconButton label="Keyboard shortcuts" click={() => help.current?.showModal()}>
           <Keyboard />
         </IconButton>
+        {director && (
+          <button
+            className="save-plan backup-shortcut"
+            aria-label="Download full project backup"
+            title="Download full project with media"
+            disabled={backingUp}
+            onClick={async () => {
+              setBackingUp(true)
+              try {
+                await backup(p)
+              } catch (e) {
+                error(String(e))
+                showInspector(true)
+              } finally {
+                setBackingUp(false)
+              }
+            }}
+          >
+            <Download />
+            <span>Backup</span>
+          </button>
+        )}
         <button
           className="save-plan"
-          title="Download project settings"
+          title="Download settings only. Choose Backup to include media."
           aria-label="Save plan"
           onClick={copy}
         >
@@ -921,7 +985,9 @@ export function Panel({
                     <small>
                       {png
                         ? 'Save the current frame on this device.'
-                        : 'Export runs in real time. Keep this tab visible until the download is ready.'}
+                        : exact
+                          ? 'Each frame is encoded at the project frame rate.'
+                          : 'Export runs in real time. Keep this tab visible until the download is ready.'}
                     </small>
                   )}
                   <label className="ar-field">
@@ -957,6 +1023,15 @@ export function Panel({
                         fps +
                         ' fps'}
                   </div>
+                  {director && !formats.includes('mp4') && (
+                    <small>
+                      This browser cannot record MP4.{' '}
+                      {formats.includes('webm')
+                        ? 'Choose WebM for video.'
+                        : 'Use another browser for video export.'}
+                    </small>
+                  )}
+                  {director && !png && <Switch label="Encode every frame" on={exact} set={setExact} />}
                   {scale > 1 && (
                     <small className="ar-warn">Upscaling cannot recover missing detail.</small>
                   )}
@@ -988,17 +1063,17 @@ export function Panel({
                     </div>
                     <div className="ar-row">
                       <Field
-                        label="In · frame"
+                        label="First frame"
                         value={from}
                         max={to - 1}
                         set={(from) => setting({ from })}
                       />
                       <Field
-                        label="Out · excl."
-                        min={from + 1}
-                        max={count}
-                        value={to}
-                        set={(to) => setting({ to })}
+                        label="Last frame (included)"
+                        min={from}
+                        max={count - 1}
+                        value={to - 1}
+                        set={(last) => setting({ to: last + 1 })}
                       />
                     </div>
                     <div className="ar-row">
@@ -1047,6 +1122,22 @@ export function Panel({
                       )}
                     </>
                   )}
+                  {!png && (
+                    <small>
+                      {audio &&
+                      p.master > 0 &&
+                      p.clips.some(
+                        (c) =>
+                          c.src &&
+                          ['audio', 'video'].includes(c.kind) &&
+                          !c.mute &&
+                          c.start < to &&
+                          c.start + c.frames > from,
+                      )
+                        ? 'Audio enabled for this range.'
+                        : 'This range will export silently.'}
+                    </small>
+                  )}
                   <Switch label="Burn in captions" on={p.burn} set={(burn) => edit({ burn })} />
                 </section>
               </>
@@ -1090,8 +1181,8 @@ export function Panel({
               />
               {progress && (
                 <small>
-                  {progress.frames} / {progress.total} painted · {progress.encoded} encoded ·{' '}
-                  {progress.seconds.toFixed(1)} s
+                  {progress.frames} / {progress.total} frames ·{' '}
+                  {!director && progress.encoded + ' encoded · '} {progress.seconds.toFixed(1)} s
                 </small>
               )}
             </div>

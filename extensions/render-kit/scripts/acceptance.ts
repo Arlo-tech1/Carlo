@@ -118,7 +118,7 @@ try {
   assert.equal(await page.locator('.ar-cue').count(), 3)
   const srt = await save(() => click('Save SRT'))
   assert.equal(parseCues(await readFile(srt, 'utf8'), plan.rate)[1].text, 'The sky.')
-  await page.locator('input[type=file]').setInputFiles('demo/captions.srt')
+  await page.locator('input[accept=".srt,.vtt"]').setInputFiles('demo/captions.srt')
   await page.waitForFunction(() =>
     document.querySelectorAll('textarea')[1]?.value.startsWith('The water'),
   )
@@ -154,8 +154,8 @@ try {
   assert.equal(png.width, 1920)
   await page.getByLabel('Format', { exact: true }).selectOption('mp4')
   await page.getByLabel('Resolution').selectOption('0.25')
-  await page.getByLabel('Out · excl.').fill('24')
-  await page.getByLabel('Out · excl.').press('Enter')
+  await page.getByLabel('Last frame (included)').fill('23')
+  await page.getByLabel('Last frame (included)').press('Enter')
   await click('Export')
   await link.waitFor()
   const movie = await probe(await save(() => link.click()), undefined, true)

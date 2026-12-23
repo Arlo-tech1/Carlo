@@ -99,6 +99,8 @@ const media = z
       .optional(),
     color: color.default('#ffffff'),
     size: z.number().min(1).max(2000).default(86),
+    lineHeight: z.number().min(0.5).max(3).optional(),
+    align: z.enum(['left', 'center', 'right']).optional(),
     tracking: z.number().min(-50).max(200).default(0),
     animation: z.enum(animations).default('none'),
     intro: index.default(0),

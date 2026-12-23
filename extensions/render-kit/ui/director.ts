@@ -317,6 +317,7 @@ export class Director {
     this.active = true
     this.onState(true)
     const started = performance.now()
+    let previous = -1
     const tick = () => {
       if (!this.active) return
       const n = from + Math.floor(((performance.now() - started) * fps) / 1000)
@@ -326,14 +327,23 @@ export class Director {
         done?.()
         return
       }
-      this.frame(n, canvas)
-      this.onFrame(n)
-      progress?.(n)
+      if (n !== previous) {
+        this.frame(n, canvas)
+        this.onFrame(n)
+        progress?.(n)
+        previous = n
+      }
       this.schedule = requestAnimationFrame(tick)
     }
     tick()
   }
-  async export(plan: Plan, settings: Settings, signal: AbortSignal, progress: (n: number) => void) {
+  async export(
+    plan: Plan,
+    settings: Settings,
+    signal: AbortSignal,
+    progress: (n: number) => void,
+    exact = false,
+  ) {
     const s = range(plan, settings)
     await this.ready
     if (this.failure) throw Error(this.failure)
@@ -341,6 +351,53 @@ export class Director {
     canvas.width = s.width
     canvas.height = s.height
     this.pause()
+    if (exact && s.format !== 'png') {
+      const { encodeFrames } = await import('./encode.ts')
+      const redraw = this.onDraw
+      this.onDraw = () => {}
+      try {
+        return await encodeFrames(
+          plan,
+          s,
+          canvas,
+          async (n) => {
+            this.frame(n, canvas)
+            await Promise.all(
+              [...this.pool.values()].map(({ media }) => {
+                if (!(media instanceof HTMLVideoElement) || !media.seeking) return
+                return new Promise<void>((resolve, reject) => {
+                  const finish = () => {
+                    cleanup()
+                    resolve()
+                  }
+                  const abort = () => {
+                    cleanup()
+                    reject(signal.reason ?? Error('Cancelled'))
+                  }
+                  const timer = setTimeout(() => {
+                    cleanup()
+                    reject(Error('Video seek timed out'))
+                  }, 10000)
+                  function cleanup() {
+                    clearTimeout(timer)
+                    media.removeEventListener('seeked', finish)
+                    signal.removeEventListener('abort', abort)
+                  }
+                  media.addEventListener('seeked', finish, { once: true })
+                  signal.addEventListener('abort', abort, { once: true })
+                  if (signal.aborted) abort()
+                })
+              }),
+            )
+            this.frame(n, canvas)
+          },
+          progress,
+          signal,
+        )
+      } finally {
+        this.onDraw = redraw
+      }
+    }
     if (s.format !== 'png') await this.sound()
     this.frame(s.from, canvas)
     const redraw = this.onDraw

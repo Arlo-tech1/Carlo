@@ -106,6 +106,7 @@ export function IconButton({
       type="button"
       className={'ar-icon' + (active ? ' ar-active' : '')}
       disabled={disabled}
+      aria-pressed={active}
       onClick={click}
       title={label}
       aria-label={label}

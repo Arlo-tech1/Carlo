@@ -1,6 +1,7 @@
+import { resizedCopy } from './variants.ts'
 import { templates, designPlan } from './design.ts'
 import { useState, useEffect, useRef } from 'react'
-import { backup, restore, demo, projects, releaseFiles, saveDraft } from './browserStorage.ts'
+import { backup, restore, demo, projects, releaseFiles, saveDraft, revisions } from './browserStorage.ts'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 import { Panel } from './Panel.tsx'
@@ -10,6 +11,9 @@ export function StudioWeb() {
   const [active, open] = useState<{ id: string; plan: Plan }>()
   const [list, update] = useState<{ id: string; plan: Plan }[]>([])
   const [problem, report] = useState('')
+  const [history, setHistory] = useState<Awaited<ReturnType<typeof revisions>>>([])
+  const [variant, setVariant] = useState('1080x1920')
+  const [storage, setStorage] = useState('')
   const selected = useRef<Plan>(demo)
   const picker = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -67,6 +71,22 @@ export function StudioWeb() {
           selected.current = p
           report('')
           void load()
+          setHistory([])
+          void revisions(active.id)
+            .then(setHistory)
+            .catch(() => report('Could not read recovery copies.'))
+          void navigator.storage
+            ?.estimate?.()
+            .then(({ usage, quota }) => {
+              if (usage !== undefined && quota)
+                setStorage(
+                  Math.ceil(usage / 1048576) +
+                    ' MB used of about ' +
+                    (quota / 1073741824).toFixed(1) +
+                    ' GB for this site.',
+                )
+            })
+            .catch(() => {})
           dialog.current?.showModal()
         }}
       />
@@ -106,6 +126,59 @@ export function StudioWeb() {
           />
         </div>
         <small>Backups include imported media. Restore opens a separate copy.</small>
+        {storage && <small>{storage}</small>}
+        {!!history.length && (
+          <details className="tool-options">
+            <summary>Recover an earlier edit</summary>
+            <small>
+              Open a separate project from before a saved change. Times show when each copy was kept.
+            </small>
+            {history.map(({ time, plan }) => (
+              <button
+                key={time}
+                onClick={() =>
+                  void launch(crypto.randomUUID(), {
+                    ...plan,
+                    name: plan.name.slice(0, 180) + ' (recovered)',
+                  })
+                }
+              >
+                {new Date(time).toLocaleString()} · {plan.name}
+              </button>
+            ))}
+          </details>
+        )}
+        <details className="tool-options">
+          <summary>Duplicate in another size</summary>
+          <small>
+            Copies this project. Text and shapes keep their relative spacing. Pictures and videos refit to
+            the new canvas.
+          </small>
+          <div className="ar-row">
+            <select
+              aria-label="Copy dimensions"
+              value={variant}
+              onChange={(e) => setVariant(e.target.value)}
+            >
+              {['1920x1080', '1080x1920', '1080x1350', '1080x1080'].map((s) => (
+                <option key={s} value={s}>
+                  {s.replace('x', ' × ')}
+                </option>
+              ))}
+            </select>
+            <button
+              disabled={busy}
+              onClick={() =>
+                void transfer(async () => {
+                  const [width, height] = variant.split('x').map(Number)
+                  await launch(crypto.randomUUID(), resizedCopy(selected.current, width, height))
+                })
+              }
+            >
+              Create resized copy
+            </button>
+          </div>
+        </details>
         <details className="tool-options templates">
           <summary>Start from a design template</summary>
           <div className="template-list">
@@ -135,7 +208,7 @@ export function StudioWeb() {
               schema: 'arlo.render/1',
               name,
               width: size === 'wide' ? 1920 : 1080,
-              height: size === 'tall' ? 1920 : 1080,
+              height: size === 'tall' ? 1920 : size === 'post' ? 1350 : 1080,
               rate: { num: rate, den: 1 },
               clips: [
                 {
@@ -160,6 +233,7 @@ export function StudioWeb() {
             <select aria-label="Canvas shape" name="size">
               <option value="wide">16:9 · Landscape</option>
               <option value="tall">9:16 · Portrait</option>
+              <option value="post">4:5 · Social post</option>
               <option value="square">1:1 · Square</option>
             </select>
             <select aria-label="Frame rate" name="fps" defaultValue={30}>

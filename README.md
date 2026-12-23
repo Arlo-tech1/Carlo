@@ -40,7 +40,11 @@ Click a visible element in the preview to select it and open its editing control
 
 The browser app stores your imported media and drafts in IndexedDB for the current browser profile and exact site address. It does not upload footage or sync projects to a server. Opening another deployment URL, clearing site data or using private browsing can hide or remove drafts. Choose **Projects → Back up project** to save a portable .arlo file with all imported media. Choose **Restore backup** to open a separate copy, even in another browser. Keep your backup private. **Save plan** downloads JSON metadata only.
 
-Use **Export** to record a video in real time. Leave the tab visible and use **Download** when it finishes. Browser codecs and device performance determine which formats work and whether any frames drop. For frame-accurate renders use the local FFmpeg workflow below.
+Choose **Backup** in the editor to download the project with its media. **Projects → Recover an earlier edit** opens a separate copy from one of the last eight recovery points. Carlo keeps a point before a changed draft is saved, at most once a minute. These copies share media in the same browser storage. Download a backup to keep a copy elsewhere.
+
+Use **Output → Encode every frame** for precise motion on supported browsers. Choose your format, first frame and last included frame. Keep the tab visible until the download is ready. The result shows the encoded video frame count, duration and whether it contains an audio track. The most recent successful download remains available if a new export fails. For retimed audio, use real-time recording or the local FFmpeg workflow. Frame-by-frame audio mixing supports ranges up to 15 minutes and source files up to 500 MB.
+
+**Draft preview** lowers playback resolution while editing. **Projects → Duplicate in another size** creates a separate composition with shared source media. Review the framing and text wrap after resizing. Title layers support paragraph alignment and line height. Named motion presets can be transferred using **Export presets** and **Import presets**.
 
 ## Develop and test
 

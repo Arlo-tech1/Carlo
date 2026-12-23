@@ -58,6 +58,7 @@ export function DesignRail({
   multiple: (value: boolean) => void
 }) {
   const c = p.clips.find((v) => v.id === selected) ?? p.clips[0]
+  const [filter, setFilter] = useState('')
   const i = p.clips.indexOf(c)
   function move(d: number) {
     edit({ clips: p.clips.with(i, p.clips[i + d]).with(i + d, c) })
@@ -214,30 +215,43 @@ export function DesignRail({
         >
           <Trash2 />
         </IconButton>
-        {[...p.clips].reverse().map((v) => (
-          <div key={v.id} className={'design-item' + (picked.includes(v) ? ' active' : '')}>
-            <button
-              aria-label={'Select layer ' + v.id}
-              onClick={(e) => {
-                select(v.id, e.shiftKey || e.metaKey || e.ctrlKey || multiMode)
-                if (frame < v.start || frame >= v.start + v.frames) seek(v.start)
-              }}
-            >
-              <i style={{ background: v.color }} />
-              {v.id}
-              {v.locked ? <Lock size={12} /> : v.group ? <Group size={12} /> : null}
-            </button>
-            <IconButton
-              label={'Visibility ' + v.id}
-              disabled={v.locked}
-              click={() =>
-                edit({ clips: p.clips.map((a) => (a === v ? { ...v, hidden: !v.hidden } : a)) })
-              }
-            >
-              {v.hidden ? <EyeOff /> : <Eye />}
-            </IconButton>
-          </div>
-        ))}
+        <input
+          aria-label="Filter layers"
+          type="search"
+          placeholder="Find layer"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        {filter && !p.clips.some((v) => v.id.toLowerCase().includes(filter.toLowerCase())) && (
+          <small>No matching layers</small>
+        )}
+        {[...p.clips]
+          .reverse()
+          .filter((v) => v.id.toLowerCase().includes(filter.toLowerCase()))
+          .map((v) => (
+            <div key={v.id} className={'design-item' + (picked.includes(v) ? ' active' : '')}>
+              <button
+                aria-label={'Select layer ' + v.id}
+                onClick={(e) => {
+                  select(v.id, e.shiftKey || e.metaKey || e.ctrlKey || multiMode)
+                  if (frame < v.start || frame >= v.start + v.frames) seek(v.start)
+                }}
+              >
+                <i style={{ background: v.color }} />
+                {v.id}
+                {v.locked ? <Lock size={12} /> : v.group ? <Group size={12} /> : null}
+              </button>
+              <IconButton
+                label={'Visibility ' + v.id}
+                disabled={v.locked}
+                click={() =>
+                  edit({ clips: p.clips.map((a) => (a === v ? { ...v, hidden: !v.hidden } : a)) })
+                }
+              >
+                {v.hidden ? <EyeOff /> : <Eye />}
+              </IconButton>
+            </div>
+          ))}
       </div>
     </div>
   )

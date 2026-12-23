@@ -1,28 +1,23 @@
 import { useState, useRef } from 'react'
-import { Select } from './Controls.tsx'
+import { download, Select } from './Controls.tsx'
 import { browserBuild, storeFont } from './browserStorage.ts'
 import type { Clip } from '../src/plan.ts'
+import { z } from 'zod'
 import { animations } from '../src/plan.ts'
-type Preset = Pick<Clip, 'animation' | 'tracking' | 'size' | 'color' | 'intro'>
+const presetSchema = z.object({
+  name: z.string().max(80).optional(),
+  animation: z.enum(animations),
+  tracking: z.number().min(-50).max(200),
+  size: z.number().min(1).max(2000),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  intro: z.int().nonnegative(),
+})
+const librarySchema = z.array(presetSchema).max(12)
+type Preset = z.infer<typeof presetSchema>
 const key = 'arlo-motion-v1'
 function readPresets() {
   try {
-    const stored = JSON.parse(localStorage.getItem(key) || '[]')
-    if (Array.isArray(stored))
-      return stored
-        .filter(
-          (v) =>
-            v &&
-            animations.includes(v.animation) &&
-            /^#[0-9a-f]{6}$/i.test(v.color) &&
-            v.size >= 1 &&
-            v.size <= 2000 &&
-            v.tracking >= -50 &&
-            v.tracking <= 200 &&
-            Number.isInteger(v.intro) &&
-            v.intro >= 0,
-        )
-        .slice(0, 12) as Preset[]
+    return librarySchema.parse(JSON.parse(localStorage.getItem(key) || '[]'))
   } catch {
     /* New profile or unavailable storage. */
   }
@@ -38,6 +33,8 @@ export function TypeTools({
   error: (msg: string) => void
 }) {
   const [list, save] = useState(readPresets)
+  const [name, setName] = useState('')
+  const presetFile = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const fonts = ['Inter', 'serif', 'monospace', 'system-ui', 'Georgia', 'Arial']
   function write(next: Preset[]) {
@@ -84,11 +81,52 @@ export function TypeTools({
       )}
       <details className="tool-options">
         <summary>Motion presets</summary>
-        <small>Save the entrance, duration, spacing, size and colour on this device.</small>
+        <input
+          aria-label="Motion preset name"
+          placeholder="Preset name"
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <div className="ar-row">
+          <button
+            disabled={!list.length}
+            onClick={() => download(JSON.stringify(list), 'Carlo-motion-presets.json')}
+          >
+            Export presets
+          </button>
+          <button onClick={() => presetFile.current?.click()}>Import presets</button>
+          <input
+            hidden
+            ref={presetFile}
+            aria-label="Motion preset file"
+            type="file"
+            accept=".json"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              try {
+                if (file.size > 65536) throw Error()
+                const imported = librarySchema.parse(JSON.parse(await file.text()))
+                const merged = [
+                  ...new Map([...list, ...imported].map((v) => [JSON.stringify(v), v])).values(),
+                ]
+                if (merged.length > 12)
+                  return error('Keep up to 12 presets. Export or remove some before importing.')
+                write(merged)
+              } catch {
+                error('Choose a valid Carlo motion preset library.')
+              }
+            }}
+          />
+        </div>
         <button
           onClick={() => {
             const { animation, tracking, size, color, intro } = c
-            write([{ animation, tracking, size, color, intro }, ...list].slice(0, 12))
+            if (list.length >= 12) return error('Remove a preset to make room for another.')
+            write([{ name: name.trim() || undefined, animation, tracking, size, color, intro }, ...list])
+            setName('')
           }}
         >
           Save motion preset
@@ -107,7 +145,7 @@ export function TypeTools({
                 })
               }
             >
-              {v.animation} · {v.size}px · {v.intro}f
+              {v.name || v.animation} · {v.size}px · {v.intro}f
             </button>
             <button onClick={() => write(list.toSpliced(i, 1))}>Remove</button>
           </div>

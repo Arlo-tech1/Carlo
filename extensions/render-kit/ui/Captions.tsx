@@ -1,7 +1,8 @@
+import { captionScale } from '../src/graphics.ts'
 import { browserBuild } from './browserStorage.ts'
 import { Transcribe } from './Transcribe.tsx'
 import { splitCue, mergeCues } from './timeline.ts'
-import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect, useMemo, useState } from 'react'
 import { Plus, Scissors, Trash2, Upload, Merge } from 'lucide-react'
 import { Field, Select, Switch, IconButton, download } from './Controls.tsx'
 import type { Plan, Cue } from '../src/plan.ts'
@@ -35,8 +36,16 @@ export function Captions({
 }) {
   const cues = p.captions,
     length = duration(p)
+  const smallCues = useMemo(() => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    return new Set(
+      ctx ? p.captions.flatMap((cue, i) => (captionScale(ctx, p, cue) < 0.75 ? [i] : [])) : [],
+    )
+  }, [p.captions, p.width, p.height, p.captionStyle, p.captionSize])
+  const timingBeforeTyping = useRef<{ index: number; beats?: number[] } | undefined>(undefined)
   const file = useRef<HTMLInputElement>(null)
   const [search, filter] = useState('')
+  const [appendImport, setAppendImport] = useState(false)
   const [shift, setShift] = useState(0)
   useEffect(() => {
     if (!focusCue) return
@@ -51,7 +60,18 @@ export function Captions({
     return () => cancelAnimationFrame(id)
   }, [focusCue])
   function update(i: number, patch: Partial<Cue>) {
-    edit({ captions: cues.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
+    edit({
+      captions: cues.map((c, j) => {
+        if (j !== i) return c
+        const next = { ...c, ...patch }
+        if (patch.text !== undefined) {
+          const beats =
+            timingBeforeTyping.current?.index === i ? timingBeforeTyping.current.beats : c.beats
+          next.beats = beats?.length === next.text.trim().split(/\s+/).length ? beats : undefined
+        }
+        return next
+      }),
+    })
   }
   function append() {
     if (cues.some((c) => c.start <= frame && c.end > frame))
@@ -144,8 +164,17 @@ export function Captions({
               if (!f) return
               try {
                 const captions = parseCues(await f.text(), p.rate)
-                if (captions.at(-1)!.end > length) throw Error('Captions extend past the composition')
-                edit({ captions })
+                const offset = appendImport && cues.length ? cues[cues.length - 1].end : 0
+                if (offset + captions.at(-1)!.end > length)
+                  throw Error('Captions extend past the composition')
+                edit({
+                  captions: appendImport
+                    ? [
+                        ...cues,
+                        ...captions.map((c) => ({ ...c, start: c.start + offset, end: c.end + offset })),
+                      ]
+                    : captions,
+                })
                 filter('')
               } catch (e) {
                 error(String(e))
@@ -153,6 +182,9 @@ export function Captions({
             }}
           />
         </div>
+        {!!cues.length && (
+          <Switch label="Append imports after last caption" on={appendImport} set={setAppendImport} />
+        )}
         <input
           type="search"
           aria-label="Find captions"
@@ -171,7 +203,11 @@ export function Captions({
             </button>
           ))}
         </div>
-        <small>Sidecars use the export range. Import replaces all cues and can be undone.</small>
+        <small>
+          Subtitle downloads use the export range.{' '}
+          {appendImport ? 'Imported times start after the last cue.' : 'Import replaces existing cues.'}{' '}
+          Undo restores the previous captions.
+        </small>
         {cues.map((cue, i) =>
           !cue.text.toLowerCase().includes(search.toLowerCase()) ? null : (
             <div key={i} className={'ar-cue' + (cue.start <= frame && frame < cue.end ? ' current' : '')}>
@@ -202,8 +238,31 @@ export function Captions({
                   <Trash2 />
                 </IconButton>
               </div>
+              {smallCues.has(i) && (
+                <small className="ar-warn">
+                  This caption shrinks to fit. Split it for easier reading.
+                </small>
+              )}
+              {p.highlight && (
+                <small>
+                  {cue.beats?.length === cue.text.trim().split(/\s+/).length
+                    ? 'Speech timing'
+                    : 'Even word spacing'}{' '}
+                  {cue.beats && (
+                    <button className="ar-link" onClick={() => update(i, { beats: undefined })}>
+                      Use even spacing
+                    </button>
+                  )}
+                </small>
+              )}
               <textarea
                 value={cue.text}
+                onFocus={() => {
+                  timingBeforeTyping.current = { index: i, beats: cue.beats }
+                }}
+                onBlur={() => {
+                  timingBeforeTyping.current = undefined
+                }}
                 rows={2}
                 aria-label={'Cue ' + (i + 1)}
                 onChange={(e) => update(i, { text: e.target.value })}

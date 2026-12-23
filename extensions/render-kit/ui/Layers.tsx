@@ -161,6 +161,34 @@ export function Layers({
             seek(p.clips.find((t) => t.id === id)!.start)
           }}
         />
+        <label className="ar-field">
+          Layer name
+          <input
+            key={c.id}
+            defaultValue={c.id}
+            maxLength={200}
+            disabled={c.locked || c.id === 'Blank canvas'}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.value = c.id
+              if (['Enter', 'Escape'].includes(e.key)) e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const id = e.target.value.trim()
+              if (id === c.id) return
+              if (
+                !id ||
+                ['Blank canvas', 'Starter title'].includes(id) ||
+                p.clips.some((item) => item.id === id)
+              ) {
+                e.target.value = c.id
+                error('Choose a unique layer name.')
+                return
+              }
+              update({ id })
+              select(id)
+            }}
+          />
+        </label>
         {visual && <DesignTools key={c.id} plan={p} c={c} update={update} error={error} />}
         {c.locked && <small>Locked · Use the padlock on the timeline to unlock.</small>}
         {(c.kind === 'image' || c.kind === 'video') && (
@@ -171,6 +199,22 @@ export function Layers({
         )}
         {c.kind === 'text' && (
           <>
+            <div className="ar-row">
+              <Select
+                label="Text alignment"
+                choices={['left', 'center', 'right']}
+                value={c.align ?? 'center'}
+                set={(align) => update({ align })}
+              />
+              <Field
+                label="Line height"
+                min={0.5}
+                max={3}
+                step={0.05}
+                value={c.lineHeight ?? 1.24}
+                set={(lineHeight) => update({ lineHeight })}
+              />
+            </div>
             <TypeTools key={c.id} c={c} update={update} error={error} />
             <textarea
               aria-label="Title text"
@@ -396,6 +440,24 @@ export function Layers({
             <Plus /> Add key
           </button>
         </div>
+        {!!sorted.length && (
+          <div className="ar-row">
+            {[-1, 1].map((direction) => {
+              const key = (direction < 0 ? sorted.toReversed() : sorted).find(
+                (k) => (k.at - at) * direction > 0 && k.at >= c.head && k.at < c.head + c.frames,
+              )
+              return (
+                <button
+                  key={direction}
+                  disabled={!key}
+                  onClick={() => key && seek(c.start + key.at - c.head)}
+                >
+                  {direction < 0 ? 'Previous key' : 'Next key'}
+                </button>
+              )
+            })}
+          </div>
+        )}
         <KeyGraph clip={c} keys={sorted} update={update} limits={limits[channel]} seek={seek} />
         <small>Keys override the base value. Time starts at the original, untrimmed layer edge.</small>
         {sorted.map((k) => {

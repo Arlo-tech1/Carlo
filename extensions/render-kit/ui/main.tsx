@@ -4,9 +4,10 @@ import { Panel } from './Panel.tsx'
 import { parsePlan } from '../src/plan.ts'
 import './panel.css'
 import './studio.css'
+import './theme.css'
 const root = createRoot(document.getElementById('root')!)
 if (import.meta.env.MODE === 'web') {
-  import('./StudioWeb.tsx').then(({ StudioWeb }) => root.render(<StudioWeb />))
+  import('./Auth.tsx').then(({ Auth }) => root.render(<Auth />))
 } else {
   void import('./local-fonts.css')
   fetch('./plan')

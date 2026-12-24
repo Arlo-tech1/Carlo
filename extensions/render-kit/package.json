@@ -24,7 +24,9 @@
     "start": "node src/cli.ts review",
     "build:web": "npm run check && vite build ui --mode web",
     "dev:web": "vite ui --mode web",
-    "test:web": "node scripts/web-test.ts"
+    "test:web": "node scripts/web-test.ts",
+    "test:auth": "node scripts/auth-test.ts",
+    "configure:login": "node scripts/configure-login.ts"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

@@ -311,6 +311,52 @@ export function DesignTools({
   }
   return (
     <>
+      {['image', 'video'].includes(c.kind) && (
+        <details className="tool-options">
+          <summary>Crop source</summary>
+          <small>
+            Trim the source edges, then fit the remaining picture to the canvas. Original media stays
+            intact.
+          </small>
+          <fieldset disabled={c.locked} style={{ border: 0, padding: 0, minWidth: 0 }}>
+            {(['x', 'y'] as const).map((axis) => {
+              const crop = c.crop ?? { x: 0, y: 0, width: 1, height: 1 }
+              const span = axis === 'x' ? 'width' : 'height'
+              const start = crop[axis],
+                end = 1 - start - crop[span]
+              return (
+                <div className="ar-row" key={axis}>
+                  <Field
+                    label={axis === 'x' ? 'Crop left %' : 'Crop top %'}
+                    value={Math.round(start * 100)}
+                    max={Math.floor((0.950001 - end) * 100)}
+                    set={(v) =>
+                      update({
+                        crop: {
+                          ...crop,
+                          [axis]: v / 100,
+                          [span]: Number((1 - end - v / 100).toFixed(6)),
+                        },
+                      })
+                    }
+                  />
+                  <Field
+                    label={axis === 'x' ? 'Crop right %' : 'Crop bottom %'}
+                    value={Math.round(end * 100)}
+                    max={Math.floor((0.950001 - start) * 100)}
+                    set={(v) =>
+                      update({ crop: { ...crop, [span]: Number((1 - start - v / 100).toFixed(6)) } })
+                    }
+                  />
+                </div>
+              )
+            })}
+            <button disabled={!c.crop} onClick={() => update({ crop: undefined })}>
+              Reset crop
+            </button>
+          </fieldset>
+        </details>
+      )}
       {c.kind === 'shape' && (
         <>
           <div className="ar-row">

@@ -1,3 +1,4 @@
+import { login } from './browser-login.ts'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -20,6 +21,7 @@ const click = (name: string) => page.getByRole('button', { name, exact: true }).
 const el = (s: string) => page.locator(s)
 try {
   await page.goto('http://127.0.0.1:4292/')
+  await login(page)
   await page.getByText('Colour grade', { exact: true }).click()
   const colour = () => {
     const c = document.querySelector<HTMLCanvasElement>('.ar-picture canvas')!,

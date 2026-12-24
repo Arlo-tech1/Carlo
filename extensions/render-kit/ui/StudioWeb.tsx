@@ -7,7 +7,7 @@ import type { Plan } from '../src/plan.ts'
 import { Panel } from './Panel.tsx'
 import { X, FolderOpen, Plus } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
-export function StudioWeb() {
+export function StudioWeb({ account }: { account?: { email: string; signOut: () => void } } = {}) {
   const [active, open] = useState<{ id: string; plan: Plan }>()
   const [list, update] = useState<{ id: string; plan: Plan }[]>([])
   const [problem, report] = useState('')
@@ -66,6 +66,7 @@ export function StudioWeb() {
       <Panel
         key={active.id}
         initial={active.plan}
+        account={account}
         projectId={active.id}
         manage={(p) => {
           selected.current = p
@@ -103,7 +104,10 @@ export function StudioWeb() {
           site data.
         </small>
         <div className="ar-row backup-buttons">
-          <button disabled={busy} onClick={() => void transfer(() => backup(selected.current))}>
+          <button
+            disabled={busy}
+            onClick={() => void transfer(() => backup(selected.current, active.id))}
+          >
             Back up project
           </button>
           <button disabled={busy} onClick={() => picker.current?.click()}>

@@ -3,14 +3,24 @@ import { address, browserBuild } from './browserStorage.ts'
 import type { Plan, Clip } from '../src/plan.ts'
 import { seconds } from '../src/plan.ts'
 
-export type Preview = { poster?: string; strip?: string[]; peaks?: number[] }
+export type Preview = {
+  poster?: string
+  strip?: string[]
+  peaks?: number[]
+  width?: number
+  height?: number
+  duration?: number
+}
 export type Previews = Map<string, Preview>
 
 async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Preview) => void) {
   const url = browserBuild ? await address(src) : './source/' + encodeURIComponent(src)
   if (signal.aborted) return
   if (c.kind === 'image') {
-    update({ poster: url })
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    update({ poster: url, width: image.naturalWidth, height: image.naturalHeight })
     return
   }
   if (c.kind === 'audio') {
@@ -30,7 +40,7 @@ async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Pre
       peaks[idx] = Math.max(peaks[idx], Math.abs(samples[i]))
       max = Math.max(max, peaks[idx])
     }
-    update({ peaks: peaks.map((v) => Math.sqrt(v / (max || 1))) })
+    update({ peaks: peaks.map((v) => Math.sqrt(v / (max || 1))), duration: audio.duration })
     return
   }
   const v = document.createElement('video')
@@ -74,7 +84,14 @@ async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Pre
       await seek
       ctx.drawImage(v, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height)
       strip.push(canvas.toDataURL('image/jpeg', 0.74))
-      if (!i || i === count - 1) update({ poster: strip[0], strip: [...strip] })
+      if (!i || i === count - 1)
+        update({
+          poster: strip[0],
+          strip: [...strip],
+          width: v.videoWidth,
+          height: v.videoHeight,
+          duration: v.duration,
+        })
     }
   } finally {
     v.removeAttribute('src')

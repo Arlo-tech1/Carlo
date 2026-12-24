@@ -1,0 +1,372 @@
+/* White workspace, teal controls. Project pixels and source media are untouched. */
+html,
+body {
+  background: #ffffff !important;
+  color: #243a39;
+}
+.arlo {
+  --bg: #eef3f2;
+  --workspace: #f4f7f6;
+  --panel: #ffffff;
+  --field: #f0f4f3;
+  --hover: #e1eeeb;
+  --line: #d9e3e0;
+  --white: #203432;
+  --muted: #5a706c;
+  --dim: #738580;
+  --accent: #0f8275;
+  --violet: #0b7469;
+  color-scheme: light;
+}
+.arlo * {
+  scrollbar-color: #b9cbc5 transparent;
+}
+.arlo header,
+.editor header,
+.arlo nav,
+.arlo.project-dialog[open],
+.shortcuts,
+.recording .ar-row,
+.ar-status {
+  background: #ffffff;
+}
+.arlo .ar-icon,
+.arlo h3 svg,
+.draft-status svg {
+  color: #536d67;
+}
+.arlo .ar-icon:hover,
+.arlo .ar-active {
+  color: #0b7469;
+  background: #e1eeeb;
+}
+.arlo .ar-primary,
+.editor header .ar-primary {
+  color: #ffffff;
+  background: #0f8275;
+}
+.arlo .ar-primary:hover,
+.editor header .ar-primary:hover {
+  background: #0a6a60;
+}
+.editor header .save-plan,
+.ar-summary,
+.shortcuts kbd,
+.library .tool-grid button,
+.design-item,
+.bin-heading small {
+  background: #f0f4f3;
+  color: #28443f;
+}
+.editor .project-name:hover {
+  background: #e6efec;
+}
+.ar-screen,
+.editor .ar-screen {
+  background: #edf2f0;
+}
+.arlo .ar-transport button[aria-label='Play'],
+.arlo .ar-transport button[aria-label='Pause'],
+.editor .ar-transport button[aria-label='Play'],
+.editor .ar-transport button[aria-label='Pause'],
+.ar-switch,
+.tool-grid strong,
+.bin-heading h3,
+.asset-label,
+.asset:hover .asset-label,
+.asset.picked .asset-label {
+  color: #203f38;
+}
+.arlo .ar-warn {
+  color: #946016;
+}
+.ar-notice {
+  background: #fff7e9;
+  color: #805522;
+  border-color: #ead9b6;
+}
+.arlo .import-main,
+.arlo .design-button,
+.arlo .select-tools button.ar-active,
+.arlo .chip-set button[aria-pressed='true'] {
+  background: #e0f1eb;
+  color: #096b5e;
+  border-color: #bfddd3;
+}
+.arlo .import-main:hover,
+.arlo .design-button[aria-pressed='true'] {
+  background: #cde8de;
+}
+.ar-cue.current {
+  background: #eff9f5;
+  border-color: #79b9a6;
+}
+.ar-switch button {
+  background: #b5c7bf;
+}
+.ar-switch button[aria-checked='true'] {
+  background: #0f8275;
+}
+.ar-switch button span {
+  background: #ffffff;
+}
+.boot {
+  color: #176c5b;
+}
+.recording {
+  background: #183b314d;
+}
+.arlo.project-dialog::backdrop,
+.shortcuts::backdrop {
+  background: #183b3159;
+}
+.editor .draft-status,
+.editor .ar-transport .ar-code span,
+.editor .canvas-tip {
+  color: #647c73;
+}
+.key-chart,
+.speed-chart {
+  background: #f0f5f2;
+  color: #0f8275;
+}
+.move-title [data-mode],
+.move-title > svg {
+  background: #d4f3e9;
+  color: #075f52;
+}
+.editor .alpha .ar-picture,
+.editor.alpha .ar-picture,
+.cutout-preview {
+  background: repeating-conic-gradient(#e7eeea 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
+}
+.arlo .design-item.active {
+  background: #ddf0e7;
+}
+.arlo .timeline-tools button,
+.arlo .ar-heads,
+.time-ruler {
+  color: #49675d;
+}
+.edit-timeline {
+  --play: #076f60;
+}
+.time-scroll,
+.time-tracks,
+.edit-lanes {
+  background: #f5f8f6;
+}
+.time-ruler {
+  background-color: #ffffff;
+}
+.edit-block {
+  border-color: #c4d5cf;
+  box-shadow: 0 0 0 1px #dce6e1;
+}
+.edit-block.text {
+  background: #daeee4;
+  color: #165d44;
+  border-color: #a0c8b5;
+}
+.edit-block.audio {
+  background: #d7f1e9;
+  color: #146454;
+  border-color: #a1d3c2;
+}
+.edit-block.audio .wave {
+  color: #137f67;
+}
+.edit-block.caption,
+.edit-block.cue {
+  background: #fff1d6;
+  color: #77551b;
+  border-color: #dbc18e;
+}
+.timeline-tools button[aria-pressed='true'],
+.arlo .snap-on {
+  background: #def0e7;
+  color: #0d705b;
+}
+.edit-block .strip + span,
+.edit-block.video span {
+  color: white;
+}
+.library .tool-grid button:hover,
+.tool-grid button[aria-pressed='true'] {
+  background: #e0eee8;
+  color: #155c4b;
+}
+.library .effect {
+  background-color: #408575;
+}
+.library .effect:before {
+  background: #e7bc86;
+}
+.editor .canvas-actions {
+  background: #ffffff;
+  border-color: #bed6cc;
+}
+.editor .canvas-actions button {
+  color: #17644f;
+}
+.original-label {
+  color: #ffffff;
+}
+.arlo .asset-art i,
+.arlo .asset-art em,
+.arlo .asset .asset-add {
+  color: #ffffff;
+  background: #16352bd9;
+}
+.asset-art.audio {
+  background: #d6efe5;
+  color: #117c63;
+}
+.arlo .project-list button {
+  border: 1px solid #dce7e1;
+}
+@media (max-width: 435px) {
+  .editor header {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .editor header > .ar-icon {
+    min-width: 25px;
+  }
+}
+
+/* Secondary controls and assistant surfaces share the light palette. */
+.editor .ar-summary,
+.arlo .carlo,
+.carlo-transcript {
+  background: #fff;
+  color: #254438;
+  border-color: #d0dfd6;
+}
+.editor .quick-title,
+.arlo .carlo-examples button,
+.carlo-head > span:first-child,
+.editor .lane .close-gap {
+  background: #e5f2eb;
+  color: #176a4f;
+  border-color: #c5ded0;
+}
+.editor .lane .close-gap:hover,
+.arlo .carlo-examples button:hover {
+  background: #cde5d8;
+}
+.arlo .ask-carlo,
+.carlo-head strong,
+.carlo-list strong,
+.carlo .carlo-quote {
+  color: #096c53;
+}
+.arlo .carlo :is(textarea, select) {
+  background: #f7faf8;
+  color: #243b2f;
+  border-color: #c9dacf;
+}
+.carlo-fields label,
+.carlo-list span span,
+.carlo-head > div,
+.carlo-actions,
+.carlo p {
+  color: #526f5d;
+}
+.carlo-list label {
+  background: #f0f6f2;
+}
+.carlo-transcript p {
+  color: #243e30;
+}
+.carlo p.carlo-error {
+  color: #ad382d;
+}
+.carlo input[type='checkbox'] {
+  accent-color: #0f8275;
+}
+.arlo .carlo::backdrop {
+  background: #14352459;
+}
+.control-line label,
+.shortcuts,
+.time-label,
+.ruler span {
+  color: #486456;
+}
+.ar-timeline {
+  --play: #0f766e;
+}
+.lane {
+  background: #f1f6f3;
+}
+.timeline-tools i {
+  background: #cedbd4;
+}
+.ar-timeline .timeline-tools button[aria-pressed='true']:hover {
+  background: #cfe9dd;
+}
+.editor input[type='range']::-webkit-slider-thumb {
+  background: #0f8275;
+}
+.control-line input[type='range'],
+.timeline-tools input[type='range'] {
+  background: linear-gradient(to right, var(--accent) 0 var(--pct, 0%), #cbdcd2 var(--pct, 0%) 100%);
+}
+.cue-block {
+  background: #fff1d6;
+  color: #77551b;
+  border-color: #dbc18e;
+}
+.cue-block.cue-live {
+  background: #f4ddad;
+  color: #60420b;
+  border-color: #b98f45;
+}
+.clip-name {
+  color: #ffffff;
+}
+.edit-block.text .clip-name,
+.edit-block.audio .clip-name {
+  color: #185443;
+}
+.library .effect {
+  background: linear-gradient(125deg, #e7bc86 48%, #408575 49%);
+}
+.move-title {
+  border-color: #b6e6d4;
+}
+
+.editor header .project-chooser,
+.editor .panel-toggle {
+  background: #edf5f0;
+  color: #365e4a;
+  border-color: #c9dcd0;
+}
+.editor header .project-chooser:hover {
+  background: #dcece2;
+}
+.editor .panel-toggle[aria-pressed='false'] {
+  color: #647c6b;
+}
+.editor nav button[aria-pressed='true']:after {
+  background: #0f8275;
+}
+.editor nav button:hover,
+.editor .lib-tools button:hover {
+  color: #075d44;
+}
+.editor header .ar-icon[aria-label='Sign out'] {
+  display: inline-flex;
+}
+.editor.design-mode .canvas-selection-bar {
+  background: #ffffffed;
+  border-color: #bbd5c5;
+  box-shadow: 0 8px 24px #12351d18;
+}
+.editor.design-mode .canvas-selection-bar > span {
+  color: #234b35;
+}
+.editor .time-label > svg {
+  color: #67816f;
+}

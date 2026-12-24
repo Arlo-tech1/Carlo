@@ -1,3 +1,4 @@
+import { login } from './browser-login.ts'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -40,6 +41,7 @@ if (root)
 page.setDefaultTimeout(12000)
 try {
   await page.goto('http://127.0.0.1:4293/')
+  await login(page)
   const plan = async () => {
     const [file] = await Promise.all([page.waitForEvent('download'), click('Save plan')])
     return JSON.parse(await readFile(await file.path(), 'utf8')) as import('../src/plan.ts').Plan

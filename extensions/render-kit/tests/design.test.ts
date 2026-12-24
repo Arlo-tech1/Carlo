@@ -57,6 +57,38 @@ test('Text alignment and line height affect rendered lines', () => {
   )
 })
 
+test('Source cropping selects the intended pixels without changing the original image', () => {
+  const source = createCanvas(100, 100),
+    sourceContext = source.getContext('2d')
+  sourceContext.fillStyle = '#ff0000'
+  sourceContext.fillRect(0, 0, 50, 100)
+  sourceContext.fillStyle = '#0000ff'
+  sourceContext.fillRect(50, 0, 50, 100)
+  const p = parsePlan({
+    ...designPlan(templates[0].id, ''),
+    width: 100,
+    height: 100,
+    clips: [
+      {
+        id: 'Photo',
+        kind: 'image',
+        src: 'photo.png',
+        start: 0,
+        frames: 1,
+        crop: { x: 0.5, y: 0, width: 0.5, height: 1 },
+      },
+    ],
+  })
+  const ctx = createCanvas(100, 100).getContext('2d')
+  draw(ctx, layer(p.clips[0], 0), p, source)
+  assert.deepEqual(Array.from(ctx.getImageData(50, 50, 1, 1).data), [0, 0, 255, 255])
+  assert.equal(ctx.getImageData(10, 50, 1, 1).data[3], 0, 'Cropped aspect ratio is fitted')
+  assert.deepEqual(Array.from(sourceContext.getImageData(10, 50, 1, 1).data), [255, 0, 0, 255])
+  assert.throws(() =>
+    parsePlan({ ...p, clips: [{ ...p.clips[0], crop: { x: 0.8, y: 0, width: 0.5, height: 1 } }] }),
+  )
+})
+
 test('Every design template produces valid editable layers', () => {
   for (const template of templates) {
     const p = designPlan(template.id, '')

@@ -1,3 +1,4 @@
+import { login } from './browser-login.ts'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
 import type { Locator } from 'playwright-core'
@@ -35,6 +36,7 @@ async function drag(loc: Locator, dx: number) {
 }
 try {
   await page.goto('http://127.0.0.1:4281/')
+  await login(page)
   await page.waitForSelector('.asset .wave')
   await page.waitForSelector('.strip img')
   await page.waitForFunction(

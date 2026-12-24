@@ -1,3 +1,4 @@
+import { login } from './browser-login.ts'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -18,7 +19,8 @@ const errors: string[] = []
 const root = await mkdtemp(join(tmpdir(), 'arlo-web-'))
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('request', (req) => {
-  if (req.method() !== 'GET') errors.push(req.method() + ' ' + req.url())
+  if (req.method() !== 'GET' && new URL(req.url()).pathname !== '/api/auth')
+    errors.push(req.method() + ' ' + req.url())
 })
 page.on('console', (msg) => {
   if (msg.type() === 'error') errors.push(msg.text())
@@ -39,6 +41,7 @@ const save = async (name: string) => {
 }
 try {
   await page.goto(process.env.ARLO_URL || 'http://127.0.0.1:4279/')
+  await login(page)
   assert.match(await page.title(), /studio/i)
   assert.equal(new URL(page.url()).pathname, '/')
   assert.equal(await page.locator('vite-error-overlay').count(), 0)
@@ -167,6 +170,23 @@ try {
     .waitFor()
   await click('Dismiss')
   await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 3)
+  await page.getByText('Your imported files are saved in this browser. Keep a portable backup.').waitFor()
+  await page.getByText(/MB including media/).waitFor()
+  await click('Remind me tomorrow')
+  await page
+    .locator('.library')
+    .getByText(/1920 × 1080/)
+    .first()
+    .waitFor()
+  await page.locator('.edit-block.video').click()
+  await page.getByText('Crop source', { exact: true }).click()
+  await page.getByLabel('Crop left %', { exact: true }).fill('25')
+  await page.getByLabel('Crop left %', { exact: true }).press('Enter')
+  await page.getByText('Saved on device', { exact: true }).waitFor()
+  await page.reload()
+  await page.getByText('Crop source', { exact: true }).click()
+  assert.equal(await page.getByLabel('Crop left %', { exact: true }).inputValue(), '25')
+  await click('Reset crop')
   await page.locator('.edit-block.video').click()
   await page.keyboard.press('s')
   await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 4)
@@ -175,6 +195,8 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 4)
   await click('Output')
   await page.getByLabel('Format', { exact: true }).selectOption('png')
+  await click('Check export')
+  await page.getByText('Media and fonts are ready for export.').waitFor()
   await click('Export frame')
   await save('still.png')
   await page.getByLabel('Format', { exact: true }).selectOption('webm')
@@ -257,7 +279,50 @@ try {
   await page.getByLabel('Copy dimensions').selectOption('1080x1350')
   await click('Create resized copy')
   await page.locator('header b').getByText('My film (restored) (1080 × 1350)').waitFor()
+  await page.evaluate(async () => {
+    await new Promise<void>((ok, fail) => {
+      const req = indexedDB.open('arlo-studio')
+      req.onsuccess = () => {
+        const tx = req.result.transaction('files', 'readwrite'),
+          files = tx.objectStore('files')
+        const key = 'plan/' + localStorage.getItem('arlo-last')
+        const draft = files.get(key)
+        draft.onsuccess = () => {
+          const plan = draft.result
+          plan.clips[0].src = 'missing-source.mp4'
+          plan.clips.push({
+            id: 'Font check',
+            kind: 'text',
+            text: 'Check this font',
+            start: 0,
+            frames: 48,
+            font: 'CarloMissingTestFont',
+          })
+          files.put(plan, key)
+        }
+        tx.oncomplete = () => ok()
+        tx.onabort = () => fail(tx.error)
+      }
+    })
+  })
+  await page.reload()
+  await click('Output')
+  await click('Check export')
+  await page
+    .getByText(/Missing asset for/)
+    .first()
+    .waitFor()
+  await page.getByText(/appears unavailable/).waitFor()
+  await click('Export')
+  await page
+    .getByRole('alert')
+    .getByText(/Missing asset for/)
+    .waitFor()
+  assert.equal(await page.getByText('Export ready', { exact: true }).count(), 0)
   assert.deepEqual(errors, [])
+  console.log(
+    'Crop persistence, media details, backup reminder, export preflight and missing-font warning passed',
+  )
   console.log('Four screen sizes passed, no media uploaded.')
 } catch (e) {
   console.log(errors, (await page.locator('body').innerText()).slice(0, 650))

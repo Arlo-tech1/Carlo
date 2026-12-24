@@ -145,7 +145,13 @@ export async function ingest(file: File) {
 // A four-byte header length, a UTF-8 manifest, then each unique imported file once.
 // Blob slices keep large videos out of JSON and out of the JS heap.
 const maxHeader = 16 * 1024 * 1024
-export async function backup(plan: Plan) {
+export async function hasAsset(src: string) {
+  return fixtures.has(src) || !!(await store<Blob>('asset/' + src))
+}
+export function hasImportedMedia(plan: Plan) {
+  return plan.clips.some((c) => (c.src && !fixtures.has(c.src)) || c.fontFile)
+}
+async function archive(plan: Plan) {
   const p = parsePlan(plan)
   const files: Blob[] = []
   const manifest = []
@@ -160,13 +166,26 @@ export async function backup(plan: Plan) {
   if (header.length > maxHeader) throw Error('Project metadata exceeds 16 MB.')
   const prefix = new DataView(new ArrayBuffer(4))
   prefix.setUint32(0, header.length)
+  return new Blob([prefix.buffer, header, ...files], { type: 'application/octet-stream' })
+}
+export async function backupSize(plan: Plan) {
+  return (await archive(plan)).size
+}
+export async function backup(plan: Plan, projectId?: string) {
+  const blob = await archive(plan)
   const link = document.createElement('a')
-  link.download = p.name.replace(/[^\p{L}\p{N} _.-]/gu, '_') + '.arlo'
-  link.href = URL.createObjectURL(
-    new Blob([prefix.buffer, header, ...files], { type: 'application/octet-stream' }),
-  )
+  link.download = plan.name.replace(/[^\p{L}\p{N} _.-]/gu, '_') + '.arlo'
+  link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  if (projectId) {
+    try {
+      localStorage.setItem('arlo-backup/' + projectId, String(Date.now()))
+    } catch {
+      /* Download still succeeds. */
+    }
+    window.dispatchEvent(new CustomEvent('arlo-backup', { detail: projectId }))
+  }
 }
 export async function restore(file: File) {
   const invalid = Error('This backup is incomplete or has an unsupported format.')

@@ -9,6 +9,8 @@ import { usePreviews } from './previews.ts'
 import type { Operation } from '../src/edits.ts'
 import { splitCue } from './timeline.ts'
 import { backup, browserBuild, saveDraft } from './browserStorage.ts'
+import { preflight } from './preflight.ts'
+import { BackupNotice } from './BackupNotice.tsx'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
 import { extract } from './audioTools.ts'
@@ -16,6 +18,7 @@ import { changeLayer, blankCanvas } from '../src/edits.ts'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Keyboard,
+  LogOut,
   FolderCheck,
   PanelLeft,
   Pencil,
@@ -69,11 +72,13 @@ export function Panel({
   endpoint = './',
   projectId,
   manage,
+  account,
 }: {
   initial: Plan
   endpoint?: string
   projectId?: string
   manage?: (plan: Plan) => void
+  account?: { email: string; signOut: () => void }
 }) {
   const [director] = useState(() => (browserBuild ? new Director() : undefined))
   const cancel = useRef<AbortController | null>(null)
@@ -225,6 +230,20 @@ export function Panel({
   const [lastSaved, setLastSaved] = useState<Date>()
   const [backingUp, setBackingUp] = useState(false)
   const [exact, setExact] = useState(false)
+  const [checks, setChecks] = useState<{ errors: string[]; warnings: string[] }>()
+  const [checking, setChecking] = useState(false)
+  useEffect(() => setChecks(undefined), [p, settings])
+  async function checkExport() {
+    setChecking(true)
+    try {
+      const result = await preflight(parsePlan(p), range(p, { ...settings, from: png ? frame : from }))
+      setChecks(result)
+    } catch (e) {
+      setChecks({ errors: [e instanceof Error ? e.message : String(e)], warnings: [] })
+    } finally {
+      setChecking(false)
+    }
+  }
   useEffect(() => {
     if (!['Saving…', 'Invalid draft', 'Save failed'].includes(saved)) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -310,6 +329,10 @@ export function Panel({
       if (director) {
         const ctl = (cancel.current = new AbortController())
         const plan = parsePlan(p)
+        const review = await preflight(plan, range(plan, { ...settings, from: png ? frame : from }))
+        setChecks(review)
+        ctl.signal.throwIfAborted()
+        if (review.errors.length) throw Error(review.errors.join('\n'))
         const started = performance.now()
         const blob = await director.export(
           plan,
@@ -684,11 +707,16 @@ export function Panel({
     >
       <header inert={!!director && !!active}>
         <svg viewBox="0 0 36 32" width="31" height="29" aria-hidden="true">
-          <path d="M1 30 16 2h7L9 30Z" fill="#baaaff" />
-          <path d="m18 12 5-10 13 28h-9Z" fill="#8b7cf6" />
-          <path d="m14 30 5-10 5 10Z" fill="#e3deff" />
+          <path d="M1 30 16 2h7L9 30Z" fill="#0d9488" />
+          <path d="m18 12 5-10 13 28h-9Z" fill="#0f766e" />
+          <path d="m14 30 5-10 5 10Z" fill="#99e1d7" />
         </svg>
         <strong>Arlo Studio</strong>
+        {account && (
+          <IconButton label="Sign out" disabled={!!active || saved === 'Saving…'} click={account.signOut}>
+            <LogOut />
+          </IconButton>
+        )}
         {manage && (
           <button
             disabled={!!active || saved === 'Saving…'}
@@ -806,7 +834,7 @@ export function Panel({
             onClick={async () => {
               setBackingUp(true)
               try {
-                await backup(p)
+                await backup(p, projectId)
               } catch (e) {
                 error(String(e))
                 showInspector(true)
@@ -1023,6 +1051,28 @@ export function Panel({
                         fps +
                         ' fps'}
                   </div>
+                  {director && (
+                    <div className="tool-options">
+                      <button disabled={checking || !!active} onClick={() => void checkExport()}>
+                        {checking ? 'Checking export…' : 'Check export'}
+                      </button>
+                      {checks && (
+                        <div role="status">
+                          {!checks.errors.length && !checks.warnings.length && (
+                            <small>Media and fonts are ready for export.</small>
+                          )}
+                          {checks.errors.map((v) => (
+                            <small className="ar-warn" key={v}>
+                              {v}
+                            </small>
+                          ))}
+                          {checks.warnings.map((v) => (
+                            <small key={v}>{v}</small>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {director && !formats.includes('mp4') && (
                     <small>
                       This browser cannot record MP4.{' '}
@@ -1154,6 +1204,7 @@ export function Panel({
               />
             )}
           </div>
+          {director && projectId && <BackupNotice plan={p} projectId={projectId} error={error} />}
           {issue && (
             <div className="ar-notice" role="alert">
               <span>{issue}</span>

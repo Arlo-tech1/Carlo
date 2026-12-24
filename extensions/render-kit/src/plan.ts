@@ -80,6 +80,18 @@ const media = z
     rotation: ranges.rotation.default(0),
     opacity: ratio.default(1),
     fit: z.enum(['contain', 'cover']).default('contain'),
+    crop: z
+      .object({
+        x: ratio,
+        y: ratio,
+        width: z.number().min(0.05).max(1),
+        height: z.number().min(0.05).max(1),
+      })
+      .refine(
+        (c) => c.x + c.width <= 1.000001 && c.y + c.height <= 1.000001,
+        'Crop extends outside source',
+      )
+      .optional(),
     volume: ranges.volume.default(1),
     pan: z.number().min(-1).max(1).default(0),
     mute: z.boolean().default(false),

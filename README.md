@@ -1,5 +1,15 @@
 # Arlo Studio • Carlo development preview
 
+## Local sign-in
+
+The web editor now has a single-account email/password sign-in and a white interface with teal controls. Run `npm run dev:web` from `extensions/render-kit` and open the localhost URL. There is no Supabase integration or registration flow.
+
+Local credentials are configured in the git-ignored `extensions/render-kit/ui/.env.local`; only a salted password hash is saved. To change them, set `CARLO_LOGIN_EMAIL` and `CARLO_LOGIN_PASSWORD` in your terminal, run `npm run configure:login`, clear the password environment variable, and restart the server. Never use a `VITE_` prefix for credentials.
+
+Sessions use HTTP-only, same-site cookies and expire after eight hours or a server restart. Five failed login attempts from one address temporarily block further attempts for 15 minutes. Sign out clears and invalidates the session. This is a local server login gate; browser-local project files are not encrypted by it. It is not a hosted account service, and a static file host alone cannot provide this sign-in endpoint. No connected hosting, database, or GitHub configuration has been changed for this feature.
+
+For browser checks, set `ARLO_LOGIN_EMAIL`, `ARLO_LOGIN_PASSWORD`, and `ARLO_BROWSER`, then run `npm run test:auth`. Existing web workflow tests use the same local sign-in helper. Keep test credentials out of source control.
+
 ## Edit in the browser
 
 Choose **Projects** and **Create project** for an empty timeline or play the included Afterglow example. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
@@ -45,6 +55,12 @@ Choose **Backup** in the editor to download the project with its media. **Projec
 Use **Output → Encode every frame** for precise motion on supported browsers. Choose your format, first frame and last included frame. Keep the tab visible until the download is ready. The result shows the encoded video frame count, duration and whether it contains an audio track. The most recent successful download remains available if a new export fails. For retimed audio, use real-time recording or the local FFmpeg workflow. Frame-by-frame audio mixing supports ranges up to 15 minutes and source files up to 500 MB.
 
 **Draft preview** lowers playback resolution while editing. **Projects → Duplicate in another size** creates a separate composition with shared source media. Review the framing and text wrap after resizing. Title layers support paragraph alignment and line height. Named motion presets can be transferred using **Export presets** and **Import presets**.
+
+Select an image or video and open **Layers → Crop source** to trim its edges by percentage. The remaining picture follows the existing Contain/Cover setting; **Reset crop** restores the full source. Crop settings travel in project backups and use the shared preview/export renderer.
+
+The media library shows decoded source dimensions and duration when available. **Output → Check export** checks assets and fonts for the selected range; export repeats these checks and blocks missing assets or failed embedded fonts. An unavailable system font produces a substitution warning. This check does not guarantee visual equivalence across devices.
+
+Projects with imported files show a portable-backup reminder with an approximate download size. Downloading a backup or choosing **Remind me tomorrow** hides the reminder for a day. A download request does not confirm that the browser finished saving the file; keep and verify the downloaded archive.
 
 ## Develop and test
 

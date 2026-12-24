@@ -207,9 +207,12 @@ export function draw(
   } else if (source) {
     const sw = 'videoWidth' in source ? source.videoWidth : source.width
     const sh = 'videoHeight' in source ? source.videoHeight : source.height
-    const fit = (c.fit === 'cover' ? Math.max : Math.min)(p.width / sw, p.height / sh)
-    const w = sw * fit,
-      h = sh * fit
+    const crop = c.crop ?? { x: 0, y: 0, width: 1, height: 1 }
+    const cw = sw * crop.width,
+      ch = sh * crop.height
+    const fit = (c.fit === 'cover' ? Math.max : Math.min)(p.width / cw, p.height / ch)
+    const w = cw * fit,
+      h = ch * fit
     if (c.mask && c.mask !== 'none') {
       ctx.beginPath()
       if (c.mask === 'circle') ctx.arc(0, 0, Math.min(w, h) / 2, 0, Math.PI * 2)
@@ -226,8 +229,20 @@ export function draw(
     }
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
       ctx.filter = `brightness(${c.brightness}) contrast(${c.contrast}) saturate(${c.saturation})`
-    if ('toBuffer' in source) (ctx as SKRSContext2D).drawImage(source, -w / 2, -h / 2, w, h)
-    else (ctx as CanvasRenderingContext2D).drawImage(source, -w / 2, -h / 2, w, h)
+    if ('toBuffer' in source)
+      (ctx as SKRSContext2D).drawImage(source, sw * crop.x, sh * crop.y, cw, ch, -w / 2, -h / 2, w, h)
+    else
+      (ctx as CanvasRenderingContext2D).drawImage(
+        source,
+        sw * crop.x,
+        sh * crop.y,
+        cw,
+        ch,
+        -w / 2,
+        -h / 2,
+        w,
+        h,
+      )
   }
   ctx.restore()
 }

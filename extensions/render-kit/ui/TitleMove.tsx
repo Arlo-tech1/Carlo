@@ -154,7 +154,11 @@ export function TitleMove({
       })
   }
   const lines = (c.text ?? '').split('\n')
-  const aspect = ((director.aspect(c.id) || plan.width / plan.height) * plan.height) / plan.width
+  const aspect =
+    ((director.aspect(c.id) || plan.width / plan.height) *
+      (c.crop ? c.crop.width / c.crop.height : 1) *
+      plan.height) /
+    plan.width
   const factor = c.fit === 'cover' ? Math.max(1, 1 / aspect) : Math.min(1, 1 / aspect)
   const width =
     c.kind === 'shape'

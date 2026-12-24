@@ -156,7 +156,7 @@ export function Library({
             </div>
             <div className={'media-items' + (list ? ' list' : '')}>
               {items.map((c) => {
-                const { poster, peaks } = previews.get(c.src!) || {}
+                const { poster, peaks, width, height, duration } = previews.get(c.src!) || {}
                 const Icon = c.kind === 'video' ? Film : c.kind === 'image' ? Image : AudioLines
                 const n = c.frames + c.head + c.tail
                 return (
@@ -190,6 +190,12 @@ export function Library({
                         </em>
                       </span>
                       <span className="asset-label">{c.id}</span>
+                      {(width || duration) && (
+                        <small className="asset-label">
+                          {width && height ? width + ' × ' + height : ''}
+                          {duration ? (width ? ' · ' : '') + duration.toFixed(1) + ' s source' : ''}
+                        </small>
+                      )}
                     </button>
                     <button
                       className="asset-add"

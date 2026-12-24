@@ -4,6 +4,10 @@ Research date: 23 December 2026. Scope: the browser editor in `extensions/render
 
 ## Improvements implemented after the audit
 
+Follow-up batch: added source-edge cropping for images/video in the shared renderer, decoded source dimensions/duration in the media library, export preflight for missing assets and failed imported fonts, system-font substitution warnings, and daily-dismissable backup reminders with an estimated archive size. Cropping is adjusted with percentage fields; direct on-canvas crop handles remain future work. Font availability checks are a warning heuristic, not a guarantee of typography parity across devices. The earlier implementation table below records the first batch and its remaining work at that point.
+
+Follow-up validation: web build, TypeScript and lint passed. The unit suite passed 43 tests with one Windows-specific skip, including a pixel-level crop test. Chrome workflow checks passed crop persistence/reset, decoded media information, backup size/reminder dismissal, successful export preflight, unavailable-font warnings and export rejection for a missing source. Existing export/recovery tests and four viewport widths (320–1366 px) also passed without application console errors.
+
 | Area | Implemented behavior | Boundary / remaining work |
 | --- | --- | --- |
 | Export | Optional **Encode every frame** uses WebCodecs through Mediabunny. Output inspection reports dimensions, packet count, duration, and audio-track presence; the new mode rejects incorrect frame counts or duration. Inclusive range labels and format explanations make output settings clearer. A failed or cancelled attempt preserves the previous download. | Device codec support is required. Audio mixing is limited to 15 minutes and individual sources of 500 MB; retimed audio requires real-time export or the local renderer. Pixel parity across complex projects and browsers still needs a larger reference set. |

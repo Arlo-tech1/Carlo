@@ -1,4 +1,4 @@
-import { createAuthHandler } from "../extensions/render-kit/src/auth-server.ts";
+import { createAuthHandler } from "../extensions/render-kit/src/auth-server.js";
 
 export default createAuthHandler({
   email: process.env.CARLO_LOGIN_EMAIL,

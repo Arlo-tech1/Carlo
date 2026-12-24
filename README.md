@@ -2,11 +2,22 @@
 
 ## Local sign-in
 
-The web editor now has a single-account email/password sign-in and a white interface with teal controls. Run `npm run dev:web` from `extensions/render-kit` and open the localhost URL. There is no Supabase integration or registration flow.
+The web editor uses a single-account email and password. For local use, run `npm run dev:web` from `extensions/render-kit` and open the localhost URL.
 
-Local credentials are configured in the git-ignored `extensions/render-kit/ui/.env.local`; only a salted password hash is saved. To change them, set `CARLO_LOGIN_EMAIL` and `CARLO_LOGIN_PASSWORD` in your terminal, run `npm run configure:login`, clear the password environment variable, and restart the server. Never use a `VITE_` prefix for credentials.
+Local credentials are configured in the git-ignored `extensions/render-kit/ui/.env.local`. Set `CARLO_LOGIN_EMAIL` and `CARLO_LOGIN_PASSWORD` in your terminal, run `npm run configure:login`, clear the password from your terminal environment, and restart the server. The file contains the email, salt and password hash.
 
-Sessions use HTTP-only, same-site cookies and expire after eight hours or a server restart. Five failed login attempts from one address temporarily block further attempts for 15 minutes. Sign out clears and invalidates the session. This is a local server login gate; browser-local project files are not encrypted by it. It is not a hosted account service, and a static file host alone cannot provide this sign-in endpoint. No connected hosting, database, or GitHub configuration has been changed for this feature.
+For hosted sign-in, set these server-side variables in the Carlo Vercel project's Production environment, then deploy. Use the same email, salt and hash as your local account to keep the same password.
+
+| Variable | Value |
+| --- | --- |
+| `CARLO_LOGIN_EMAIL` | Account email |
+| `CARLO_PASSWORD_SALT` | Salt from `ui/.env.local` |
+| `CARLO_PASSWORD_HASH` | Hash from `ui/.env.local` |
+| `CARLO_SESSION_SECRET` | Separate 32-byte random key in hexadecimal, generated with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` |
+
+Keep these settings server-side. Use separate credentials and a separate session key if enabling sign-in on Preview deployments. The hosted endpoint returns a configuration error until all four variables are set.
+
+Sessions use HTTP-only cookies and expire after eight hours. Hosted cookies survive function restarts. Sign-out clears the browser's cookie, and changing the hosted session key or account credentials invalidates outstanding cookies after redeployment. Local sign-out also revokes the session on the running server. The sign-in screen gates the editor UI, while project files live in browser storage.
 
 For browser checks, set `ARLO_LOGIN_EMAIL`, `ARLO_LOGIN_PASSWORD`, and `ARLO_BROWSER`, then run `npm run test:auth`. Existing web workflow tests use the same local sign-in helper. Keep test credentials out of source control.
 
@@ -72,7 +83,7 @@ npm ci
 npm run dev:web
 ```
 
-For a static build use `npm run build:web`. Vercel reads the root vercel.json and serves only extensions/render-kit/dist-web. It needs neither FFmpeg nor an API key. Use a development branch for preview deployments and keep main for releases.
+Run `npm run build:web` to build the browser editor. Vercel serves `extensions/render-kit/dist-web` and runs `api/auth.mjs` for sign-in. Use a development branch for preview deployments and keep main for releases.
 
 For browser tests set ARLO_BROWSER to a Chromium executable, install FFmpeg and FFprobe, then run `npm run demo:make` and `npm run test:web` after the web build. Run `node scripts/timeline-test.ts` for timeline and touch controls. Run `npm test` for the local engine. Run `npm run demo:make`, `npm run build`, `npm run test:ui` and `node scripts/studio-test.ts` for the local workflow with FFmpeg and FFprobe.
 

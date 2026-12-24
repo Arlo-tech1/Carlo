@@ -2,6 +2,7 @@
   "compilerOptions": {
     "strict": true,
     "noEmit": true,
+    "allowJs": true,
     "resolveJsonModule": true,
     "target": "ES2023",
     "module": "NodeNext",

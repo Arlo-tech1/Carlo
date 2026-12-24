@@ -4,7 +4,8 @@ import type { Plan } from '../src/plan.ts'
 import demoData from './demo.json' with { type: 'json' }
 
 export const demo = parsePlan(demoData)
-export const browserBuild = import.meta.env.MODE === 'web'
+export const browserBuild =
+  import.meta.env.MODE === 'web' || import.meta.env.MODE === 'hosted'
 const fixtures = new Set(demo.clips.map((c) => c.src).filter(Boolean))
 const addresses = new Map<string, string>()
 let db: Promise<IDBDatabase> | undefined

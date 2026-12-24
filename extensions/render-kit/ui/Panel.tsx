@@ -17,6 +17,7 @@ import { extract } from './audioTools.ts'
 import { changeLayer, blankCanvas } from '../src/edits.ts'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
+  House,
   Keyboard,
   LogOut,
   FolderCheck,
@@ -67,17 +68,34 @@ type Output = { href: string; file: string; summary: string; source: Plan }
 const tabs = ['Layers', 'Captions', 'Output'] as const
 const icons = [Stack, CC, SlidersHorizontal]
 const clean = (s: string) => s.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Composition'
+function projectThumbnail(canvas: HTMLCanvasElement | null) {
+  if (!canvas?.width || !canvas.height) return
+  const thumbnail = document.createElement('canvas')
+  const scale = Math.min(1, 320 / Math.max(canvas.width, canvas.height))
+  thumbnail.width = Math.max(1, Math.round(canvas.width * scale))
+  thumbnail.height = Math.max(1, Math.round(canvas.height * scale))
+  try {
+    const ctx = thumbnail.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(canvas, 0, 0, thumbnail.width, thumbnail.height)
+    return thumbnail.toDataURL('image/webp', 0.8)
+  } catch {
+    return
+  }
+}
 export function Panel({
   initial,
   endpoint = './',
   projectId,
   manage,
+  home,
   account,
 }: {
   initial: Plan
   endpoint?: string
   projectId?: string
   manage?: (plan: Plan) => void
+  home?: (thumbnail?: string) => void
   account?: { email: string; signOut: () => void }
 }) {
   const [director] = useState(() => (browserBuild ? new Director() : undefined))
@@ -715,6 +733,18 @@ export function Panel({
         {account && (
           <IconButton label="Sign out" disabled={!!active || saved === 'Saving…'} click={account.signOut}>
             <LogOut />
+          </IconButton>
+        )}
+        {home && (
+          <IconButton
+            label="Home"
+            disabled={!!active || p !== persistedPlan}
+            click={() => {
+              director?.pause()
+              home(projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')))
+            }}
+          >
+            <House />
           </IconButton>
         )}
         {manage && (

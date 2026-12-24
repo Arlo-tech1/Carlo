@@ -356,7 +356,7 @@ body {
 .editor .lib-tools button:hover {
   color: #075d44;
 }
-.editor header .ar-icon[aria-label='Sign out'] {
+.editor header .ar-icon:is([aria-label='Sign out'], [aria-label='Home']) {
   display: inline-flex;
 }
 .editor.design-mode .canvas-selection-bar {

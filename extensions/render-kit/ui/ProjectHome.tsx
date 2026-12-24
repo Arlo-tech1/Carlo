@@ -1,0 +1,326 @@
+import { useRef, useState } from 'react'
+import { ArrowRight, Clapperboard, Image, Layers, LogOut, Maximize, Upload, X } from 'lucide-react'
+import { parsePlan } from '../src/plan.ts'
+import type { Plan } from '../src/plan.ts'
+import type { Draft } from './browserStorage.ts'
+import { designPlan, templates } from './design.ts'
+import './project-home.css'
+
+const categories = [
+  { id: 'video', name: 'Video', detail: 'Landscape, vertical, square', icon: Clapperboard },
+  { id: 'design', name: 'Design', detail: 'Posts, stories, covers', icon: Layers },
+  { id: 'photo', name: 'Photo', detail: 'A still image canvas', icon: Image },
+  { id: 'custom', name: 'Custom size', detail: 'Set your own dimensions', icon: Maximize },
+] as const
+type Category = (typeof categories)[number]['id']
+const sizes = [
+  { name: 'Landscape', width: 1920, height: 1080 },
+  { name: 'Vertical', width: 1080, height: 1920 },
+  { name: 'Square', width: 1080, height: 1080 },
+] as const
+
+function newCanvas(name: string, width: number, height: number, design: boolean, fps: number) {
+  return parsePlan({
+    schema: 'arlo.render/1',
+    name: name.trim() || (design ? 'Untitled design' : 'Untitled video'),
+    width,
+    height,
+    design,
+    background: design ? '#ffffff' : '#101014',
+    rate: { num: fps, den: 1 },
+    clips: [
+      {
+        id: 'Blank canvas',
+        kind: 'shape',
+        shape: 'rectangle',
+        w: 1,
+        h: 1,
+        hidden: true,
+        start: 0,
+        frames: design ? 1 : fps * 3,
+      },
+    ],
+  })
+}
+
+type Props = {
+  drafts: Draft[]
+  lastId: string | null
+  busy: boolean
+  problem: string
+  account?: { signOut: () => void }
+  create: (plan: Plan) => void
+  resume: (draft: Draft) => void
+  restore: (file: File) => void
+  sample: () => void
+}
+
+export function ProjectHome({
+  drafts,
+  lastId,
+  busy,
+  problem,
+  account,
+  create,
+  resume,
+  restore,
+  sample,
+}: Props) {
+  const [category, setCategory] = useState<Category>('video')
+  const [preset, setPreset] = useState(0)
+  const [createError, setCreateError] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const last = drafts.find((draft) => draft.id === lastId)
+  const recent = last ? [last, ...drafts.filter((draft) => draft.id !== last.id)] : drafts
+  const kind = categories.find(({ id }) => id === category)!
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+
+  function showCategory(id: Category) {
+    setCategory(id)
+    setPreset(0)
+    setCreateError('')
+    dialog.current?.showModal()
+  }
+
+  return (
+    <main className="carlo-home">
+      <header className="ch-header">
+        <div className="ch-brand">
+          <span aria-hidden="true">C</span> Carlo
+        </div>
+        <div className="ch-header-actions">
+          <button
+            className="ch-quiet"
+            disabled={busy}
+            type="button"
+            onClick={() => picker.current?.click()}
+          >
+            <Upload size={17} aria-hidden="true" /> Restore backup
+          </button>
+          {account && (
+            <button
+              className="ch-quiet ch-icon"
+              disabled={busy}
+              type="button"
+              aria-label="Sign out"
+              onClick={account.signOut}
+            >
+              <LogOut size={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <input
+          ref={picker}
+          type="file"
+          accept=".arlo"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) restore(file)
+          }}
+        />
+      </header>
+
+      <div className="ch-content">
+        <section className="ch-start" aria-labelledby="ch-title">
+          <h1 id="ch-title">Start a project</h1>
+          <div className="ch-presets">
+            {categories.map(({ id, name, detail, icon: Icon }) => (
+              <button
+                className="ch-preset"
+                key={id}
+                disabled={busy}
+                type="button"
+                onClick={() => showCategory(id)}
+              >
+                <span className={'ch-symbol ch-' + id}>
+                  <Icon size={22} aria-hidden="true" />
+                </span>
+                <strong>{name}</strong>
+                <small>{detail}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+        {busy && (
+          <p className="ch-message" role="status">
+            Opening project…
+          </p>
+        )}
+        {problem && (
+          <p className="ch-message ch-error" role="alert">
+            {problem}
+          </p>
+        )}
+
+        <section className="ch-recent" aria-labelledby="ch-recent">
+          <div className="ch-section-heading">
+            <h2 id="ch-recent">Recent drafts</h2>
+            <button className="ch-link" disabled={busy} type="button" onClick={sample}>
+              Open sample <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+          {recent.length ? (
+            <div className="ch-drafts">
+              {recent.map((draft) => {
+                const { id, plan, thumbnail, updatedAt } = draft
+                const Icon = plan.design ? Image : Clapperboard
+                return (
+                  <button
+                    type="button"
+                    key={id}
+                    className="ch-draft"
+                    disabled={busy}
+                    onClick={() => resume(draft)}
+                  >
+                    <span className="ch-thumb">
+                      {thumbnail ? (
+                        <img src={thumbnail} alt="" loading="lazy" />
+                      ) : (
+                        <Icon size={30} aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="ch-draft-info">
+                      <strong>{plan.name}</strong>
+                      <small>
+                        {plan.width} × {plan.height}
+                        {updatedAt ? ' · ' + date.format(updatedAt) : ''}
+                      </small>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="ch-empty">Your saved drafts will appear here on this device.</p>
+          )}
+        </section>
+      </div>
+
+      <dialog ref={dialog} className="ch-dialog" aria-labelledby="ch-dialog-title">
+        <form
+          key={category}
+          onSubmit={(event) => {
+            event.preventDefault()
+            const data = new FormData(event.currentTarget)
+            const name = String(data.get('name') ?? '').trim()
+            try {
+              const size = sizes[preset]
+              const plan =
+                category === 'design'
+                  ? designPlan(templates[preset].id, name)
+                  : newCanvas(
+                      name,
+                      category === 'custom' ? Number(data.get('width')) : size.width,
+                      category === 'custom' ? Number(data.get('height')) : size.height,
+                      category === 'photo' || data.get('mode') === 'design',
+                      Number(data.get('fps') ?? 30),
+                    )
+              dialog.current?.close()
+              create(plan)
+            } catch {
+              setCreateError('Check the project name and use even dimensions from 2 to 8192 pixels.')
+            }
+          }}
+        >
+          <div className="ch-dialog-heading">
+            <h2 id="ch-dialog-title">
+              {category === 'custom' ? 'Custom size' : 'New ' + kind.name.toLowerCase()}
+            </h2>
+            <button
+              className="ch-quiet ch-icon"
+              type="button"
+              aria-label="Close"
+              onClick={() => dialog.current?.close()}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          <label className="ch-field">
+            Project name
+            <input name="name" maxLength={180} placeholder="Untitled" autoComplete="off" />
+          </label>
+          {category === 'custom' ? (
+            <div className="ch-fields">
+              <label className="ch-field">
+                Width (px)
+                <input
+                  type="number"
+                  name="width"
+                  min={2}
+                  max={8192}
+                  step={2}
+                  defaultValue={1920}
+                  required
+                />
+              </label>
+              <label className="ch-field">
+                Height (px)
+                <input
+                  type="number"
+                  name="height"
+                  min={2}
+                  max={8192}
+                  step={2}
+                  defaultValue={1080}
+                  required
+                />
+              </label>
+              <label className="ch-field">
+                Editor
+                <select name="mode">
+                  <option value="video">Video</option>
+                  <option value="design">Design</option>
+                </select>
+              </label>
+            </div>
+          ) : (
+            <fieldset className="ch-options">
+              <legend>{category === 'design' ? 'Template' : 'Canvas size'}</legend>
+              <div>
+                {(category === 'design' ? templates : sizes).map((option, index) => (
+                  <label key={option.name} className="ch-option">
+                    <input
+                      type="radio"
+                      name="preset"
+                      checked={index === preset}
+                      onChange={() => setPreset(index)}
+                    />
+                    <span>
+                      <strong>{option.name}</strong>
+                      <small>
+                        {option.width} × {option.height}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {(category === 'video' || category === 'custom') && (
+            <label className="ch-field">
+              Frame rate
+              <select name="fps" defaultValue={30}>
+                {[24, 25, 30, 60].map((fps) => (
+                  <option key={fps} value={fps}>
+                    {fps} fps
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {createError && (
+            <p className="ch-message ch-error" role="alert">
+              {createError}
+            </p>
+          )}
+          <button className="ch-primary" disabled={busy} type="submit">
+            Create project <ArrowRight size={17} aria-hidden="true" />
+          </button>
+        </form>
+      </dialog>
+    </main>
+  )
+}

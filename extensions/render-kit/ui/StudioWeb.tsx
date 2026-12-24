@@ -1,7 +1,18 @@
 import { resizedCopy } from './variants.ts'
 import { templates, designPlan } from './design.ts'
 import { useState, useEffect, useRef } from 'react'
-import { backup, restore, demo, projects, releaseFiles, saveDraft, revisions } from './browserStorage.ts'
+import {
+  backup,
+  restore,
+  demo,
+  projects,
+  releaseFiles,
+  saveDraft,
+  saveDraftThumbnail,
+  revisions,
+} from './browserStorage.ts'
+import type { Draft } from './browserStorage.ts'
+import { ProjectHome } from './ProjectHome.tsx'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 import { Panel } from './Panel.tsx'
@@ -9,7 +20,7 @@ import { X, FolderOpen, Plus } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 export function StudioWeb({ account }: { account?: { email: string; signOut: () => void } } = {}) {
   const [active, open] = useState<{ id: string; plan: Plan }>()
-  const [list, update] = useState<{ id: string; plan: Plan }[]>([])
+  const [list, update] = useState<Draft[]>([])
   const [problem, report] = useState('')
   const [history, setHistory] = useState<Awaited<ReturnType<typeof revisions>>>([])
   const [variant, setVariant] = useState('1080x1920')
@@ -39,28 +50,59 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
       return []
     }
   }
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
-    void load().then((rows) =>
-      open(
-        rows.find((v) => v.id === (localStorage.getItem('arlo-last') || 'sample')) ?? {
-          id: 'sample',
-          plan: demo,
-        },
-      ),
-    )
+    const currentId = window.history.state?.carloProject
+    void load().then((rows) => {
+      const previous = rows.find((row) => row.id === currentId)
+      if (previous) open(previous)
+      if (!previous && currentId === 'sample') open({ id: 'sample', plan: demo })
+      setLoading(false)
+    })
   }, [])
-  async function launch(id: string, plan: Plan) {
-    try {
-      await saveDraft(id, plan)
-      localStorage.setItem('arlo-last', id)
-      dialog.current?.close()
-      releaseFiles()
-      open({ id, plan })
-    } catch (e) {
-      report(String(e))
-    }
+  function enter(id: string, plan: Plan) {
+    window.history.replaceState({ ...window.history.state, carloProject: id }, '')
+    localStorage.setItem('arlo-last', id)
+    dialog.current?.close()
+    releaseFiles()
+    open({ id, plan })
   }
-  if (!active) return <p className="boot">Opening Arlo Studio…</p>
+  async function launch(id: string, plan: Plan) {
+    await transfer(async () => {
+      await saveDraft(id, plan)
+      enter(id, plan)
+    })
+  }
+  function restoreFile(file: File) {
+    void transfer(async () => {
+      const project = await restore(file)
+      enter(project.id, project.plan)
+    })
+  }
+  async function home(thumbnail?: string) {
+    if (!active) return
+    await transfer(async () => {
+      if (thumbnail) await saveDraftThumbnail(active.id, thumbnail).catch(() => undefined)
+      window.history.replaceState({ ...window.history.state, carloProject: null }, '')
+      open(undefined)
+      await load()
+    })
+  }
+  if (loading) return <p className="boot">Opening Carlo…</p>
+  if (!active)
+    return (
+      <ProjectHome
+        drafts={list}
+        lastId={localStorage.getItem('arlo-last')}
+        busy={busy}
+        problem={problem}
+        account={account}
+        create={(plan) => void launch(crypto.randomUUID(), plan)}
+        resume={(draft) => enter(draft.id, draft.plan)}
+        restore={restoreFile}
+        sample={() => enter('sample', list.find((row) => row.id === 'sample')?.plan ?? demo)}
+      />
+    )
   return (
     <>
       <Panel
@@ -68,6 +110,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         initial={active.plan}
         account={account}
         projectId={active.id}
+        home={(thumbnail) => void home(thumbnail)}
         manage={(p) => {
           selected.current = p
           report('')
@@ -121,11 +164,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
-              if (file)
-                void transfer(async () => {
-                  const project = await restore(file)
-                  await launch(project.id, project.plan)
-                })
+              if (file) restoreFile(file)
             }}
           />
         </div>
@@ -172,12 +211,10 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
             </select>
             <button
               disabled={busy}
-              onClick={() =>
-                void transfer(async () => {
-                  const [width, height] = variant.split('x').map(Number)
-                  await launch(crypto.randomUUID(), resizedCopy(selected.current, width, height))
-                })
-              }
+              onClick={() => {
+                const [width, height] = variant.split('x').map(Number)
+                void launch(crypto.randomUUID(), resizedCopy(selected.current, width, height))
+              }}
             >
               Create resized copy
             </button>
@@ -260,7 +297,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           ].map(({ id, plan }) => (
             <button
               key={id}
-              onClick={() => (id === active.id ? dialog.current?.close() : void launch(id, plan))}
+              onClick={() => (id === active.id ? dialog.current?.close() : enter(id, plan))}
             >
               <FolderOpen />
               <b>{plan.name}</b>

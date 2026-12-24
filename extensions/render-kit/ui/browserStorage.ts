@@ -4,8 +4,7 @@ import type { Plan } from '../src/plan.ts'
 import demoData from './demo.json' with { type: 'json' }
 
 export const demo = parsePlan(demoData)
-export const browserBuild =
-  import.meta.env.MODE === 'web' || import.meta.env.MODE === 'hosted'
+export const browserBuild = import.meta.env.MODE === 'web' || import.meta.env.MODE === 'hosted'
 const fixtures = new Set(demo.clips.map((c) => c.src).filter(Boolean))
 const addresses = new Map<string, string>()
 let db: Promise<IDBDatabase> | undefined
@@ -27,6 +26,8 @@ async function store<T>(key: string, value?: T) {
     t.onabort = () => reject(t.error)
   })
 }
+type DraftDetails = { updatedAt?: number; thumbnail?: string }
+export type Draft = DraftDetails & { id: string; plan: Plan }
 export type Revision = { time: number; plan: Plan }
 export async function revisions(id: string) {
   return (await store<Revision[]>('history/' + id)) ?? []
@@ -41,37 +42,55 @@ export async function saveDraft(id: string, plan: Plan) {
     const key = 'plan/' + id
     const previous = files.get(key)
     const history = files.get('history/' + id)
-    history.onsuccess = () => {
+    const details = files.get('details/' + id)
+    details.onsuccess = () => {
       const old = (previous.result ?? (id === 'sample' ? demo : undefined)) as Plan | undefined
       const list: Revision[] = history.result ?? []
       const time = Date.now()
-      if (
-        old &&
-        (!list.length || time - list[0].time >= 60000) &&
-        JSON.stringify(old) !== JSON.stringify(plan)
-      )
+      const changed = JSON.stringify(old) !== JSON.stringify(plan)
+      if (old && changed && (!list.length || time - list[0].time >= 60000))
         files.put([{ time, plan: old }, ...list.slice(0, 7)], 'history/' + id)
+      if (changed || !previous.result) files.put({ ...details.result, updatedAt: time }, 'details/' + id)
       files.put(plan, key)
     }
     tx.onabort = () => reject(tx.error ?? Error('Project save interrupted'))
     tx.oncomplete = () => resolve()
   })
 }
+export async function saveDraftThumbnail(id: string, thumbnail: string) {
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite')
+    const files = tx.objectStore('files')
+    const key = 'details/' + id
+    const read = files.get(key)
+    read.onsuccess = () => files.put({ ...read.result, thumbnail }, key)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error ?? Error('Could not save project thumbnail'))
+  })
+}
 export async function projects() {
   const db = await database()
-  return new Promise<{ id: string; plan: Plan }[]>((resolve, reject) => {
-    const result: { id: string; plan: Plan }[] = []
-    const cursor = db
-      .transaction('files')
-      .objectStore('files')
-      .openCursor(IDBKeyRange.bound('plan/', 'plan/\uffff'))
-    cursor.onerror = () => reject(cursor.error)
+  return new Promise<Draft[]>((resolve, reject) => {
+    const result: Draft[] = []
+    const tx = db.transaction('files')
+    const files = tx.objectStore('files')
+    const cursor = files.openCursor(IDBKeyRange.bound('plan/', 'plan/\uffff'))
+    tx.onabort = () => reject(tx.error ?? Error('Could not read drafts'))
     cursor.onsuccess = () => {
       const c = cursor.result
-      if (!c) return resolve(result)
-      const plan = parsePlan(c.value)
-      result.push({ id: String(c.key).slice(5), plan })
-      c.continue()
+      if (!c) return resolve(result.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)))
+      try {
+        const plan = parsePlan(c.value)
+        const id = String(c.key).slice(5)
+        const details = files.get('details/' + id)
+        details.onsuccess = () => {
+          result.push({ ...details.result, id, plan })
+          c.continue()
+        }
+      } catch (error) {
+        reject(error)
+      }
     }
   })
 }
@@ -235,6 +254,7 @@ export async function restore(file: File) {
     tx.oncomplete = () => resolve()
     for (const [key, blob] of assets) s.add(blob, 'asset/' + key)
     s.add(p, 'plan/' + id)
+    s.add({ updatedAt: Date.now() }, 'details/' + id)
   })
   return { id, plan: p }
 }

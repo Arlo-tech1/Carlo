@@ -16,7 +16,7 @@ For browser checks, set `ARLO_LOGIN_EMAIL`, `ARLO_LOGIN_PASSWORD`, and `ARLO_BRO
 
 ## Edit in the browser
 
-Choose **Projects** and **Create project** for an empty timeline or play the included Afterglow example. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
+Carlo opens to Project Home. Pick a video, design, photo or custom-size preset, open a recent draft, restore a portable backup or open the Afterglow sample. Use **Home** in the editor toolbar to return to your drafts. Import a video, image or soundtrack from your device. Click a clip and press **S** to split or drag its edges to trim. The Layers panel controls motion, opacity, transitions, titles and sound. The Captions panel can import, edit and export SRT and VTT.
 
 ### Make a spoken-word edit with Carlo
 

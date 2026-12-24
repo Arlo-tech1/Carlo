@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { createAuthHandler } from '../src/auth-server.mjs'
+import { createAuthHandler } from '../src/auth-server.ts'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'CARLO_')
   const handler = createAuthHandler({
@@ -31,6 +31,10 @@ export default defineConfig(({ mode }) => {
     base: './',
     esbuild: { jsx: 'automatic' },
     publicDir: false,
-    build: { target: 'es2022', outDir: mode === 'web' ? '../dist-web' : 'dist', emptyOutDir: true },
+    build: {
+      target: 'es2022',
+      outDir: ['web', 'hosted'].includes(mode) ? '../dist-web' : 'dist',
+      emptyOutDir: true,
+    },
   }
 })

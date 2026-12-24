@@ -6,7 +6,9 @@ import './panel.css'
 import './studio.css'
 import './theme.css'
 const root = createRoot(document.getElementById('root')!)
-if (import.meta.env.MODE === 'web') {
+if (import.meta.env.MODE === 'hosted') {
+  import('./StudioWeb.tsx').then(({ StudioWeb }) => root.render(<StudioWeb />))
+} else if (import.meta.env.MODE === 'web') {
   import('./Auth.tsx').then(({ Auth }) => root.render(<Auth />))
 } else {
   void import('./local-fonts.css')

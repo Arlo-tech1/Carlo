@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "npm --prefix extensions/render-kit run build:web",
+  "buildCommand": "npm --prefix extensions/render-kit run build:hosted",
   "installCommand": "ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --prefix extensions/render-kit --no-fund --no-audit",
   "outputDirectory": "extensions/render-kit/dist-web",
   "headers": [

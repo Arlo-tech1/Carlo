@@ -23,6 +23,7 @@
     "test:ui": "node scripts/acceptance.ts",
     "start": "node src/cli.ts review",
     "build:web": "npm run check && vite build ui --mode web",
+    "build:hosted": "npm run check && vite build ui --mode hosted",
     "dev:web": "vite ui --mode web",
     "test:web": "node scripts/web-test.ts",
     "test:auth": "node scripts/auth-test.ts",

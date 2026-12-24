@@ -258,14 +258,16 @@ try {
     })
   })
   await page.reload()
-  await click('Projects')
-  await page.locator('dialog input[type=file]').setInputFiles({
+  await page.getByRole('heading', { name: 'Start a project' }).waitFor()
+  const [invalidBackup] = await Promise.all([page.waitForEvent('filechooser'), click('Restore backup')])
+  await invalidBackup.setFiles({
     name: 'broken.arlo',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('oops'),
   })
-  await page.locator('dialog [role=alert]').waitFor()
-  await page.locator('dialog input[type=file]').setInputFiles(archive)
+  await page.locator('.carlo-home [role=alert]').waitFor()
+  const [validBackup] = await Promise.all([page.waitForEvent('filechooser'), click('Restore backup')])
+  await validBackup.setFiles(archive)
   await page.locator('header b').getByText('My film (restored)').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('.edit-block').length === 4)
   await click('Play')

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { scryptSync } from 'node:crypto'
-import { createAuthHandler } from '../src/auth-server.ts'
+import { createAuthHandler } from '../src/auth-server.mjs'
 
 test('Single-account login validates credentials, protects cookies and revokes logout sessions', async () => {
   const password = 'local-test-password'

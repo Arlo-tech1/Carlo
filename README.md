@@ -83,7 +83,7 @@ npm ci
 npm run dev:web
 ```
 
-Run `npm run build:web` to build the browser editor. Vercel serves `extensions/render-kit/dist-web` and runs `api/auth.ts` for sign-in. Use a development branch for preview deployments and keep main for releases.
+Run `npm run build:web` to build the browser editor. Vercel serves `extensions/render-kit/dist-web` and runs `api/auth.mjs` for sign-in. Use a development branch for preview deployments and keep main for releases.
 
 For browser tests set ARLO_BROWSER to a Chromium executable, install FFmpeg and FFprobe, then run `npm run demo:make` and `npm run test:web` after the web build. Run `node scripts/timeline-test.ts` for timeline and touch controls. Run `npm test` for the local engine. Run `npm run demo:make`, `npm run build`, `npm run test:ui` and `node scripts/studio-test.ts` for the local workflow with FFmpeg and FFprobe.
 

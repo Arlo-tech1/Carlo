@@ -1,27 +1,31 @@
+// @ts-check
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
-import type { IncomingMessage, ServerResponse } from 'node:http'
-
-type Configuration = {
-  email?: string
-  salt?: string
-  hash?: string
-  hosted?: boolean
-  sessionSecret?: string
-}
+/**
+ * @typedef {object} Configuration
+ * @property {string} [email]
+ * @property {string} [salt]
+ * @property {string} [hash]
+ * @property {boolean} [hosted]
+ * @property {string} [sessionSecret]
+ */
 const lifetime = 8 * 60 * 60 * 1000
 
-function signedSessions(secret: string, account: string) {
-  const sign = (payload: string) =>
+/** @param {string} secret @param {string} account */
+function signedSessions(secret, account) {
+  /** @param {string} payload */
+  const sign = (payload) =>
     createHmac('sha256', Buffer.from(secret, 'hex'))
       .update(account + ':' + payload)
       .digest()
 
   return {
-    issue(now: number) {
+    /** @param {number} now */
+    issue(now) {
       const payload = now + lifetime + '.' + randomBytes(32).toString('hex')
       return payload + '.' + sign(payload).toString('hex')
     },
-    valid(token: string, now: number) {
+    /** @param {string} token @param {number} now */
+    valid(token, now) {
       if (!/^\d{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return false
       const signatureOffset = token.lastIndexOf('.')
       const payload = token.slice(0, signatureOffset)
@@ -34,9 +38,12 @@ function signedSessions(secret: string, account: string) {
   }
 }
 
-export function createAuthHandler(config: Configuration) {
-  const sessions = new Map<string, number>()
-  const attempts = new Map<string, { count: number; until: number }>()
+/** @param {Configuration} config */
+export function createAuthHandler(config) {
+  /** @type {Map<string, number>} */
+  const sessions = new Map()
+  /** @type {Map<string, { count: number, until: number }>} */
+  const attempts = new Map()
   const email = config.email?.trim().toLowerCase()
   const salt = config.salt
   const hash = config.hash?.trim()
@@ -47,10 +54,15 @@ export function createAuthHandler(config: Configuration) {
       ? signedSessions(signingKey, JSON.stringify([email, salt, hash]))
       : undefined
   const cookieName = config.hosted ? '__Host-carlo_session=' : 'carlo_session='
-  return async function auth(req: IncomingMessage, res: ServerResponse) {
+  /**
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   */
+  return async function auth(req, res) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
-    const respond = (status: number, data: unknown) => {
+    /** @param {number} status @param {unknown} data */
+    const respond = (status, data) => {
       res.statusCode = status
       res.end(JSON.stringify(data))
     }
@@ -76,7 +88,7 @@ export function createAuthHandler(config: Configuration) {
       res.setHeader('Allow', 'GET, POST')
       return respond(405, { error: 'Method not allowed.' })
     }
-    let origin: URL
+    let origin
     try {
       origin = new URL(req.headers.origin || '')
     } catch {
@@ -88,7 +100,8 @@ export function createAuthHandler(config: Configuration) {
     if (!req.headers['content-type']?.startsWith('application/json'))
       return respond(415, { error: 'Use JSON.' })
     const secure = origin.protocol === 'https:' ? '; Secure' : ''
-    const cookie = (value: string, age: number) =>
+    /** @param {string} value @param {number} age */
+    const cookie = (value, age) =>
       res.setHeader(
         'Set-Cookie',
         cookieName + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + secure,
@@ -127,7 +140,7 @@ export function createAuthHandler(config: Configuration) {
       sessions.delete(token)
       const session = signed ? signed.issue(now) : randomBytes(32).toString('hex')
       if (!signed) {
-        if (sessions.size >= 100) sessions.delete(sessions.keys().next().value!)
+        if (sessions.size >= 100) sessions.delete(/** @type {string} */ (sessions.keys().next().value))
         sessions.set(session, now + lifetime)
       }
       cookie(session, lifetime / 1000)

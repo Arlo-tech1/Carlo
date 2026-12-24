@@ -3,6 +3,16 @@ import { Eye, EyeOff, ArrowRight, LockKeyhole } from 'lucide-react'
 const StudioWeb = lazy(() => import('./StudioWeb.tsx').then((m) => ({ default: m.StudioWeb })))
 import './auth.css'
 
+async function authResponse(response: Response) {
+  const unavailable = 'Carlo could not reach its sign-in service. Try again shortly.'
+  if (!response.headers.get('Content-Type')?.includes('application/json')) {
+    throw Error(response.status === 429 ? 'Too many attempts. Try again later.' : unavailable)
+  }
+  const data = await response.json()
+  if (!response.ok) throw Error(typeof data.error === 'string' ? data.error : unavailable)
+  return data
+}
+
 export function Auth() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -15,8 +25,7 @@ export function Auth() {
     const ctl = new AbortController()
     void fetch('/api/auth', { signal: ctl.signal, credentials: 'same-origin', cache: 'no-store' })
       .then(async (r) => {
-        if (!r.ok) throw Error('Sign-in is unavailable. Start the local Carlo server and try again.')
-        const data = await r.json()
+        const data = await authResponse(r)
         if (!ctl.signal.aborted) setAccount(data.authenticated ? data.email : undefined)
       })
       .catch((e) => {
@@ -71,8 +80,10 @@ export function Auth() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'login', email: email.trim(), password }),
               })
-              const data = await r.json()
-              if (!r.ok) throw Error(data.error || 'Unable to sign in.')
+              const data = await authResponse(r)
+              if (data.authenticated !== true || typeof data.email !== 'string') {
+                throw Error('Carlo could not confirm your sign-in. Try again.')
+              }
               setPassword('')
               setAccount(data.email)
             } catch (e) {

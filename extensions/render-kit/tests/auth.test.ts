@@ -65,3 +65,55 @@ test('Single-account login validates credentials, protects cookies and revokes l
     await new Promise<void>((ok, fail) => server.close((e) => (e ? fail(e) : ok())))
   }
 })
+
+test('Hosted cookies survive separate function instances and clear on sign-out', async () => {
+  const email = 'owner@example.test'
+  const password = 'hosted-test-password'
+  const salt = 'test-salt'
+  const config = {
+    email,
+    salt,
+    hash: scryptSync(password, salt, 64).toString('hex'),
+    hosted: true,
+    sessionSecret: 'ab'.repeat(32),
+  }
+  const instances = ['auth', 'fresh'].map(() => createAuthHandler(config))
+  const unconfigured = createAuthHandler({ ...config, sessionSecret: undefined })
+  const server = createServer((req, res) => {
+    const handler =
+      req.url === '/auth' ? instances[0] : req.url === '/fresh' ? instances[1] : unconfigured
+    void handler(req, res)
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  const address = server.address()
+  assert(address && typeof address !== 'string')
+  const url = 'http://127.0.0.1:' + address.port
+  const origin = url.replace('http:', 'https:')
+  const post = (path: string, body: unknown, cookie = '') =>
+    fetch(url + path, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(body),
+    })
+
+  try {
+    assert.equal((await fetch(url + '/unconfigured')).status, 503)
+    const login = await post('/auth', { action: 'login', email, password })
+    assert.equal(login.status, 200)
+    const header = login.headers.get('Set-Cookie')!
+    assert.match(header, /^__Host-carlo_session=/)
+    assert.match(header, /; Secure/)
+    const cookie = header.split(';')[0]
+    const status = (value: string) =>
+      fetch(url + '/fresh', { headers: { Cookie: value } }).then((r) => r.json())
+    assert.deepEqual(await status(cookie), { authenticated: true, email })
+    const modifiedCookie = cookie.slice(0, -1) + (cookie.endsWith('a') ? 'b' : 'a')
+    assert.deepEqual(await status(modifiedCookie), { authenticated: false })
+    const logout = await post('/fresh', { action: 'logout' }, cookie)
+    assert.equal(logout.status, 200)
+    assert.match(logout.headers.get('Set-Cookie')!, /Max-Age=0/)
+    assert.deepEqual(await status(''), { authenticated: false })
+  } finally {
+    await new Promise<void>((ok, fail) => server.close((e) => (e ? fail(e) : ok())))
+  }
+})

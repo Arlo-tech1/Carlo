@@ -1,11 +1,52 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-type Configuration = { email?: string; salt?: string; hash?: string }
+type Configuration = {
+  email?: string
+  salt?: string
+  hash?: string
+  hosted?: boolean
+  sessionSecret?: string
+}
+const lifetime = 8 * 60 * 60 * 1000
+
+function signedSessions(secret: string, account: string) {
+  const sign = (payload: string) =>
+    createHmac('sha256', Buffer.from(secret, 'hex'))
+      .update(account + ':' + payload)
+      .digest()
+
+  return {
+    issue(now: number) {
+      const payload = now + lifetime + '.' + randomBytes(32).toString('hex')
+      return payload + '.' + sign(payload).toString('hex')
+    },
+    valid(token: string, now: number) {
+      if (!/^\d{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return false
+      const signatureOffset = token.lastIndexOf('.')
+      const payload = token.slice(0, signatureOffset)
+      const expiry = Number(payload.slice(0, payload.indexOf('.')))
+      return (
+        expiry > now &&
+        timingSafeEqual(sign(payload), Buffer.from(token.slice(signatureOffset + 1), 'hex'))
+      )
+    },
+  }
+}
+
 export function createAuthHandler(config: Configuration) {
   const sessions = new Map<string, number>()
   const attempts = new Map<string, { count: number; until: number }>()
-  const lifetime = 8 * 60 * 60 * 1000
+  const email = config.email?.trim().toLowerCase()
+  const salt = config.salt
+  const hash = config.hash?.trim()
+  const expected = hash && /^[a-f0-9]{128}$/.test(hash) ? Buffer.from(hash, 'hex') : undefined
+  const signingKey = config.sessionSecret?.trim() ?? ''
+  const signed =
+    config.hosted && /^[a-f0-9]{64}$/.test(signingKey) && email && hash && salt
+      ? signedSessions(signingKey, JSON.stringify([email, salt, hash]))
+      : undefined
+  const cookieName = config.hosted ? '__Host-carlo_session=' : 'carlo_session='
   return async function auth(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -16,18 +57,20 @@ export function createAuthHandler(config: Configuration) {
     const now = Date.now()
     for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token)
     for (const [ip, attempt] of attempts) if (attempt.until <= now) attempts.delete(ip)
-    if (!config.email || !config.salt || !/^[a-f0-9]{128}$/.test(config.hash || ''))
-      return respond(503, { error: 'Local sign-in has not been configured.' })
+    if (!email || !salt || !expected || (config.hosted && !signed))
+      return respond(503, { error: 'Carlo sign-in needs to be configured on this server.' })
     const token =
       req.headers.cookie
         ?.split(';')
         .map((v) => v.trim())
-        .find((v) => v.startsWith('carlo_session='))
-        ?.slice(14) ?? ''
+        .find((v) => v.startsWith(cookieName))
+        ?.slice(cookieName.length) ?? ''
     if (req.method === 'GET')
       return respond(
         200,
-        sessions.has(token) ? { authenticated: true, email: config.email } : { authenticated: false },
+        (signed ? signed.valid(token, now) : sessions.has(token))
+          ? { authenticated: true, email }
+          : { authenticated: false },
       )
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'GET, POST')
@@ -39,7 +82,8 @@ export function createAuthHandler(config: Configuration) {
     } catch {
       return respond(403, { error: 'Request origin is required.' })
     }
-    if (origin.host !== req.headers.host || !['http:', 'https:'].includes(origin.protocol))
+    const allowedProtocols = config.hosted ? ['https:'] : ['http:', 'https:']
+    if (origin.host !== req.headers.host || !allowedProtocols.includes(origin.protocol))
       return respond(403, { error: 'Request origin is not allowed.' })
     if (!req.headers['content-type']?.startsWith('application/json'))
       return respond(415, { error: 'Use JSON.' })
@@ -47,7 +91,7 @@ export function createAuthHandler(config: Configuration) {
     const cookie = (value: string, age: number) =>
       res.setHeader(
         'Set-Cookie',
-        'carlo_session=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + secure,
+        cookieName + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + secure,
       )
     try {
       let raw = ''
@@ -56,6 +100,8 @@ export function createAuthHandler(config: Configuration) {
         if (Buffer.byteLength(raw) > 2048) return respond(413, { error: 'Request too large.' })
       }
       const body = JSON.parse(raw)
+      if (!body || typeof body !== 'object' || Array.isArray(body))
+        return respond(400, { error: 'Enter your email and password.' })
       if (body.action === 'logout') {
         sessions.delete(token)
         cookie('', 0)
@@ -63,17 +109,15 @@ export function createAuthHandler(config: Configuration) {
       }
       if (body.action !== 'login' || typeof body.email !== 'string' || typeof body.password !== 'string')
         return respond(400, { error: 'Enter your email and password.' })
-      const ip = req.socket.remoteAddress || 'local'
+      const forwarded = config.hosted ? req.headers['x-vercel-forwarded-for'] : undefined
+      const ip = (typeof forwarded === 'string' && forwarded) || req.socket.remoteAddress || 'local'
       const attempt = attempts.get(ip) ?? { count: 0, until: now + 15 * 60 * 1000 }
       if (attempt.count >= 5) {
         res.setHeader('Retry-After', String(Math.ceil((attempt.until - now) / 1000)))
         return respond(429, { error: 'Too many attempts. Try again in 15 minutes.' })
       }
-      const actual = scryptSync(body.password, config.salt, 64)
-      const expected = Buffer.from(config.hash!, 'hex')
-      const valid =
-        timingSafeEqual(actual, expected) &&
-        body.email.trim().toLowerCase() === config.email.toLowerCase()
+      const actual = scryptSync(body.password, salt, 64)
+      const valid = timingSafeEqual(actual, expected) && body.email.trim().toLowerCase() === email
       if (!valid) {
         attempt.count++
         attempts.set(ip, attempt)
@@ -81,11 +125,13 @@ export function createAuthHandler(config: Configuration) {
       }
       attempts.delete(ip)
       sessions.delete(token)
-      if (sessions.size >= 100) sessions.delete(sessions.keys().next().value!)
-      const session = randomBytes(32).toString('hex')
-      sessions.set(session, now + lifetime)
+      const session = signed ? signed.issue(now) : randomBytes(32).toString('hex')
+      if (!signed) {
+        if (sessions.size >= 100) sessions.delete(sessions.keys().next().value!)
+        sessions.set(session, now + lifetime)
+      }
       cookie(session, lifetime / 1000)
-      return respond(200, { authenticated: true, email: config.email })
+      return respond(200, { authenticated: true, email })
     } catch {
       return respond(400, { error: 'Could not process sign-in. Please try again.' })
     }

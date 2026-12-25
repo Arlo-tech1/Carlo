@@ -1,10 +1,13 @@
 import { parsePlan, seconds, channels, clamp } from '../src/plan.ts'
 import type { Clip, Plan } from '../src/plan.ts'
 export function unique(p: Plan, label: string) {
+  return uniqueLayerName(new Set(p.clips.map((c) => c.id)), label)
+}
+export function uniqueLayerName(ids: ReadonlySet<string>, label: string) {
   const base = label.slice(0, 175)
   let id = base,
     n = 2
-  while (p.clips.some((c) => c.id === id)) id = base + ' ' + n++
+  while (ids.has(id)) id = base + ' ' + n++
   return id
 }
 export function selectedSet(p: Plan, id: string, extra: string[] = []) {

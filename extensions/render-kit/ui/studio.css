@@ -482,6 +482,9 @@
   .editor .design-rail .ar-row {
     gap: 5px;
   }
+  .editor .design-rail > .ar-row > button {
+    flex: 0 0 auto;
+  }
   .editor .design-rail button {
     font-size: 11px;
     padding-inline: 7px;
@@ -775,26 +778,6 @@
   padding: 4px;
   touch-action: auto;
 }
-.editor .canvas-menu {
-  position: absolute;
-  z-index: 12;
-  display: grid;
-  gap: 2px;
-  min-width: 156px;
-  padding: 5px;
-  max-width: 70%;
-  background: #24242e;
-  border: 1px solid #5d5870;
-  border-radius: 9px;
-  box-shadow: 0 10px 30px #0008;
-}
-.editor .canvas-menu button {
-  justify-content: flex-start;
-  background: transparent;
-}
-.editor .canvas-menu button:hover {
-  background: #444052;
-}
 .editor .panel-toggle {
   background: transparent;
   color: #c4c4d1;
@@ -843,9 +826,6 @@
 
 .editor .ar-picture[data-interactive] {
   touch-action: none;
-}
-.editor .canvas-selection-bar .canvas-properties {
-  display: none;
 }
 .editor .canvas-selection-bar .overlap-trigger {
   padding-inline: 8px;
@@ -909,17 +889,4 @@
 .canvas-layer-picker li small,
 .editor-layer-stack li small {
   text-transform: capitalize;
-}
-.editor .canvas-menu {
-  max-height: 100%;
-  overflow: auto;
-}
-@media (max-width: 760px) {
-  .editor .canvas-selection-bar .canvas-properties {
-    display: inline-flex;
-  }
-  .editor .canvas-selection-bar button {
-    min-width: 31px;
-    padding-inline: 5px;
-  }
 }

@@ -1,0 +1,127 @@
+.editor .canvas-menu {
+  z-index: 12;
+  position: absolute;
+  display: grid;
+  gap: 2px;
+  width: min(225px, calc(100% - 8px));
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid #c6dccf;
+  border-radius: 10px;
+  background: #fff;
+  color: #234b35;
+  box-shadow: 0 9px 26px #12351d2e;
+  touch-action: pan-y;
+}
+.editor .canvas-menu button {
+  min-height: 33px;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  padding-inline: 9px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+.editor .canvas-menu button:hover:not(:disabled),
+.editor .canvas-menu button:focus-visible {
+  background: #edf7f1;
+}
+.editor .canvas-menu button:disabled {
+  opacity: 0.46;
+}
+.canvas-menu-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 3px 9px;
+  border-bottom: 1px solid #e2eee7;
+}
+.canvas-menu-heading strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.editor .canvas-menu .canvas-menu-close {
+  flex: none;
+  min-height: 29px;
+  padding-inline: 7px;
+}
+.canvas-menu-section {
+  display: grid;
+  gap: 2px;
+  padding-top: 3px;
+  border-top: 1px solid #e2eee7;
+}
+.canvas-menu-chevron {
+  margin-left: auto;
+}
+.editor .canvas-menu .canvas-menu-nested {
+  padding-left: 22px;
+}
+.editor .canvas-selection-bar {
+  width: max-content;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.editor .canvas-selection-bar button {
+  gap: 4px;
+  font-size: 12px;
+  min-height: 34px;
+  padding-inline: 7px;
+  color: #234b35;
+}
+.editor .canvas-selection-bar button svg {
+  flex: none;
+}
+.editor .canvas-selection-bar select,
+.editor .canvas-number input,
+.editor .canvas-selection-bar .canvas-fill {
+  min-height: 34px;
+  border: 1px solid #d6e7dd;
+  border-radius: 6px;
+  color: #234b35;
+  background: #fff;
+}
+.editor .canvas-selection-bar select {
+  width: 86px;
+  padding-inline: 6px;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.editor .canvas-number .ar-field {
+  display: block;
+  font-size: 0;
+}
+.editor .canvas-number input {
+  width: 52px;
+  box-sizing: border-box;
+  padding-inline: 5px;
+  font-size: 13px;
+}
+.editor .canvas-selection-bar .canvas-fill {
+  width: 34px;
+  padding: 4px;
+  cursor: pointer;
+}
+@media (max-width: 570px) {
+  .editor .canvas-selection-bar {
+    gap: 3px;
+    top: 7px;
+    max-width: calc(100% - 10px);
+  }
+  .editor .canvas-selection-bar select {
+    width: 75px;
+  }
+  .editor .canvas-selection-bar button {
+    padding-inline: 5px;
+    min-width: 30px;
+  }
+  .editor .canvas-selection-bar button svg {
+    width: 15px;
+  }
+}

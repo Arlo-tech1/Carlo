@@ -1,3 +1,7 @@
+import { CanvasToolbar } from './CanvasToolbar.tsx'
+import type { LayerTool } from './CanvasToolbar.tsx'
+import { CanvasActionMenu } from './CanvasActionMenu.tsx'
+import type { CanvasAction } from './CanvasActionMenu.tsx'
 import { TitleMove } from './TitleMove.tsx'
 import type { Director } from './director.ts'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -16,15 +20,9 @@ import {
   RefreshCw,
   Scan,
   Film,
-  Layers as LayerIcon,
   Check,
   X,
-  Copy,
   Lock,
-  LockOpen,
-  Trash2,
-  Type,
-  SlidersHorizontal,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
@@ -40,8 +38,12 @@ type Props = {
   selectedIds?: string[]
   select?: (id: string, add?: boolean) => void
   multiSelect?: boolean
-  showLayerControls?: () => void
-  action?: (op: 'duplicate' | 'delete' | 'front' | 'back' | 'lock' | 'unlock') => void
+  openLayerTool: (tool: LayerTool) => void
+  updateLayer: (patch: Partial<Clip>) => void
+  replaceLayer: (file: File) => void
+  replacingLayer: boolean
+  action: (op: CanvasAction) => void
+  canPaste: boolean
   position: (c: Clip, members?: string[]) => void
   movie?: Movie
   plan: Plan
@@ -68,8 +70,12 @@ export function Monitor({
   selectedIds,
   select,
   multiSelect,
-  showLayerControls,
+  openLayerTool,
+  updateLayer,
+  replaceLayer,
+  replacingLayer,
   action,
+  canPaste,
   position,
 }: Props) {
   const [playing, play] = useState(false),
@@ -116,18 +122,15 @@ export function Monitor({
   }, [before, director])
   const [transform, setTransform] = useState(false)
   const [editTextRequest, requestTextEdit] = useState(0)
-  const [menu, setMenu] = useState<{ x: number; y: number }>()
-  const title =
+  const [menu, setMenu] = useState<{ x: number; y: number; selection?: string }>()
+  const more = useRef<HTMLButtonElement>(null)
+  const activeLayer =
     director && !playing && !busy
       ? p.clips.find(
-          (c) =>
-            c.id === selected &&
-            c.kind !== 'audio' &&
-            !c.hidden &&
-            frame >= c.start &&
-            frame < c.start + c.frames,
+          (c) => c.id === selected && !c.hidden && frame >= c.start && frame < c.start + c.frames,
         )
       : undefined
+  const title = activeLayer?.kind !== 'audio' ? activeLayer : undefined
   const handles = title ? [title] : []
   const selectionLocked =
     selectedIds?.some((id) => p.clips.find((c) => c.id === id)?.locked) ?? !!(title && title.locked)
@@ -303,15 +306,32 @@ export function Monitor({
     if (!director || busy || playing || (event.target as Element).closest('button, textarea')) return
     const hits = layersAt(event)
     rememberLayers(hits)
-    const hit = hits.includes(selected ?? '') ? selected : hits[0]
-    if (!hit) return
+    const outline = (event.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
+    const hit = hits.includes(selected ?? '') ? selected : (hits[0] ?? outline)
+    if (!hit && !canPaste) return
     event.preventDefault()
-    select?.(hit, false)
+    if (hit && hit !== selected) select?.(hit, false)
     const rect = area.current!.getBoundingClientRect()
     setMenu({
-      x: Math.max(0, Math.min(event.clientX - rect.left, rect.width - 182)),
-      y: Math.max(0, Math.min(event.clientY - rect.top, rect.height - 230)),
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      selection: hit,
     })
+  }
+  function openMore() {
+    if (menu) return setMenu(undefined)
+    const anchor = more.current!.getBoundingClientRect()
+    const screen = area.current!.getBoundingClientRect()
+    showLayerPicker(false)
+    setMenu({
+      x: anchor.right - screen.left - 225,
+      y: anchor.bottom - screen.top + 4,
+      selection: activeLayer?.id,
+    })
+  }
+  function closeMenu(restoreFocus = false) {
+    setMenu(undefined)
+    if (restoreFocus) more.current?.focus()
   }
   function closeLayerPicker() {
     showLayerPicker(false)
@@ -374,70 +394,34 @@ export function Monitor({
             showLayerPicker(false)
           }}
         >
-          {(title || overlapping.length > 1) && !playing && !busy && (
-            <div className="canvas-selection-bar" aria-label="Selected layer actions">
-              {title && <span title={title.id}>{title.id}</span>}
-              {overlapping.length > 1 && (
-                <button
-                  ref={overlapButton}
-                  type="button"
-                  className="overlap-trigger"
-                  aria-label="Pick overlapping layer"
-                  aria-expanded={layerPicker}
-                  aria-controls={pickerId}
-                  title="Pick overlapping layer"
-                  onClick={() => showLayerPicker(!layerPicker)}
-                >
-                  <LayerIcon aria-hidden="true" /> Overlap ({overlapping.length})
-                </button>
-              )}
-              {title?.kind === 'text' && !selectionLocked && (
-                <IconButton label="Edit selected text" click={() => requestTextEdit((n) => n + 1)}>
-                  <Type />
-                </IconButton>
-              )}
-              {title && (
-                <>
-                  {showLayerControls && (
-                    <button
-                      className="canvas-properties"
-                      type="button"
-                      aria-label="Edit layer controls"
-                      title="Edit layer controls"
-                      onClick={showLayerControls}
-                    >
-                      <SlidersHorizontal />
-                    </button>
-                  )}
-                  <IconButton
-                    label="Duplicate selected layer"
-                    disabled={selectionLocked}
-                    click={() => action?.('duplicate')}
-                  >
-                    <Copy />
-                  </IconButton>
-                  <IconButton
-                    label={selectionLocked ? 'Unlock selected layers' : 'Lock selected layers'}
-                    click={() => action?.(selectionLocked ? 'unlock' : 'lock')}
-                  >
-                    {selectionLocked ? <LockOpen /> : <Lock />}
-                  </IconButton>
-                  <IconButton
-                    label="Delete selected layer"
-                    disabled={selectionLocked || title.id === 'Blank canvas'}
-                    click={() => action?.('delete')}
-                  >
-                    <Trash2 />
-                  </IconButton>
-                </>
-              )}
-            </div>
+          {director && (activeLayer || canPaste || overlapping.length > 1) && !playing && !busy && (
+            <CanvasToolbar
+              clip={activeLayer}
+              locked={selectionLocked}
+              overlaps={overlapping.length}
+              overlapId={pickerId}
+              overlapOpen={layerPicker}
+              overlapButton={overlapButton}
+              moreButton={more}
+              menuOpen={!!menu}
+              showOverlap={() => {
+                setMenu(undefined)
+                showLayerPicker(!layerPicker)
+              }}
+              showMore={openMore}
+              editText={() => requestTextEdit((n) => n + 1)}
+              update={updateLayer}
+              openTool={openLayerTool}
+              replace={replaceLayer}
+              replacing={replacingLayer}
+            />
           )}
           {layerPicker && overlapping.length > 1 && !playing && !busy && (
             <div
               className="canvas-layer-picker"
               ref={picker}
               id={pickerId}
+              style={{ top: (overlapButton.current?.parentElement?.offsetHeight ?? 43) + 16 }}
               role="group"
               aria-label="Overlapping layers"
               onKeyDown={(event) => {
@@ -583,62 +567,15 @@ export function Monitor({
               <p>{busy ? 'Preparing your preview…' : 'Build a preview to review playback.'}</p>
             </div>
           )}
-          {menu && !playing && !busy && (
-            <div
-              className="canvas-menu"
-              style={{ left: menu.x, top: menu.y }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.stopPropagation()
-                  setMenu(undefined)
-                }
-              }}
-            >
-              {overlapping.length > 1 && (
-                <button
-                  onClick={() => {
-                    setMenu(undefined)
-                    showLayerPicker(true)
-                    overlapButton.current?.focus()
-                  }}
-                >
-                  Pick overlapping layer
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  action?.('duplicate')
-                  setMenu(undefined)
-                }}
-              >
-                Duplicate
-              </button>
-              <button
-                onClick={() => {
-                  action?.('front')
-                  setMenu(undefined)
-                }}
-              >
-                Bring to front
-              </button>
-              <button
-                onClick={() => {
-                  action?.('back')
-                  setMenu(undefined)
-                }}
-              >
-                Send to back
-              </button>
-              <button
-                onClick={() => {
-                  action?.('delete')
-                  setMenu(undefined)
-                }}
-              >
-                Delete
-              </button>
-              <button onClick={() => setMenu(undefined)}>Close menu</button>
-            </div>
+          {menu && !playing && !busy && (!menu.selection || menu.selection === selected) && (
+            <CanvasActionMenu
+              anchor={menu}
+              selection={menu.selection ? { name: menu.selection, locked: selectionLocked } : undefined}
+              canPaste={canPaste}
+              action={action}
+              close={closeMenu}
+              overlap={overlapping.length > 1 ? () => showLayerPicker(true) : undefined}
+            />
           )}
           {before && <strong className="original-label">Original colours</strong>}
           {failure && <span role="alert">{failure}</span>}

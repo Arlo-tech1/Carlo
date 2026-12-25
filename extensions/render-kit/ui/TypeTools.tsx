@@ -15,6 +15,7 @@ const presetSchema = z.object({
 const librarySchema = z.array(presetSchema).max(12)
 type Preset = z.infer<typeof presetSchema>
 const key = 'arlo-motion-v1'
+export const typefaces = ['Inter', 'serif', 'monospace', 'system-ui', 'Georgia', 'Arial']
 function readPresets() {
   try {
     return librarySchema.parse(JSON.parse(localStorage.getItem(key) || '[]'))
@@ -36,7 +37,6 @@ export function TypeTools({
   const [name, setName] = useState('')
   const presetFile = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const fonts = ['Inter', 'serif', 'monospace', 'system-ui', 'Georgia', 'Arial']
   function write(next: Preset[]) {
     try {
       localStorage.setItem(key, JSON.stringify(next))
@@ -52,8 +52,8 @@ export function TypeTools({
           <Select
             label="Typeface"
             value={c.font ?? 'Inter'}
-            choices={c.fontFile ? [...fonts, c.font!] : fonts}
-            names={c.fontFile ? [...fonts, c.fontLabel || 'Custom'] : fonts}
+            choices={c.fontFile ? [...typefaces, c.font!] : typefaces}
+            names={c.fontFile ? [...typefaces, c.fontLabel || 'Custom'] : typefaces}
             set={(font) => {
               if (font !== c.font) update({ font, fontFile: undefined, fontLabel: undefined })
             }}

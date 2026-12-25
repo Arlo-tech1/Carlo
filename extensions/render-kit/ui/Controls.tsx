@@ -18,6 +18,7 @@ export function Field({
   min = 0,
   max = 1e9,
   step = 1,
+  disabled,
 }: {
   label: string
   value: number
@@ -25,6 +26,7 @@ export function Field({
   min?: number
   max?: number
   step?: number
+  disabled?: boolean
 }) {
   const [draft, change] = useState(String(value))
   useEffect(() => change(String(+value.toFixed(5))), [value])
@@ -46,6 +48,7 @@ export function Field({
       <input
         aria-label={label}
         type="number"
+        disabled={disabled}
         min={min}
         max={max}
         step={step}

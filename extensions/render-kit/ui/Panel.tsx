@@ -2,13 +2,13 @@ import { Assistant } from './Assistant.tsx'
 import { Sparkles } from 'lucide-react'
 import { DesignRail } from './Design.tsx'
 import { PenTool, Clapperboard } from 'lucide-react'
-import { checkLocks, selectedSet } from './cut.ts'
+import { checkLocks, selectedSet, uniqueLayerName } from './cut.ts'
 import { Library } from './Library.tsx'
 import { Tracks } from './Tracks.tsx'
 import { usePreviews } from './previews.ts'
 import type { Operation } from '../src/edits.ts'
 import { splitCue } from './timeline.ts'
-import { backup, browserBuild, saveDraft } from './browserStorage.ts'
+import { backup, browserBuild, ingest, saveDraft } from './browserStorage.ts'
 import { preflight } from './preflight.ts'
 import { BackupNotice } from './BackupNotice.tsx'
 import { Director } from './director.ts'
@@ -53,6 +53,8 @@ import type { Settings, Plan, Clip } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
 import { clock } from '../src/subtitles.ts'
 import { Monitor } from './Monitor.tsx'
+import type { CanvasAction } from './CanvasActionMenu.tsx'
+import type { LayerTool } from './CanvasToolbar.tsx'
 import type { Movie } from './Monitor.tsx'
 import { Captions } from './Captions.tsx'
 import { Layers } from './Layers.tsx'
@@ -126,6 +128,7 @@ export function Panel({
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
   const [selected, select] = useState(p.clips[0].id)
+  const [canvasClipboard, copyLayers] = useState<Clip[]>([])
   const [extra, multi] = useState<string[]>([])
   const [multiMode, multiple] = useState(false)
   const picked = selectedSet(p, selected, extra)
@@ -161,6 +164,8 @@ export function Panel({
   const [output, result] = useState<Output>()
   const [active, working] = useState<'preview' | 'export' | null>(null)
   const [extracting, setExtracting] = useState('')
+  const [replacing, setReplacing] = useState(false)
+  const replacement = useRef(false)
   const [progress, show] = useState<Progress>()
   const [width, resize] = useState(() =>
     clamp(Number(localStorage.getItem('arlo-review-width')) || 354, 304, 500),
@@ -488,8 +493,8 @@ export function Panel({
   }, [])
   const cueIndex =
     tab === 'Captions' && focusCue && p.captions[focusCue.index] ? focusCue.index : undefined
-  function timelineAction(op: Operation) {
-    if (cueIndex === undefined) {
+  function timelineAction(op: Operation, fromCanvas = false) {
+    if (cueIndex === undefined || fromCanvas) {
       if (picked.some((c) => c.locked)) {
         error('Unlock the selected clips first.')
         return
@@ -526,10 +531,25 @@ export function Panel({
         if (e.key === 'Escape') void stop()
         return
       }
-      if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName))
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('input, textarea, select, [contenteditable="true"]')
+      )
         return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
+        if (director && !e.shiftKey && ['c', 'v', 'd'].includes(k)) {
+          if (
+            k === 'c' &&
+            (window.getSelection()?.toString() || !picked.some((c) => c.id !== 'Blank canvas'))
+          )
+            return
+          if (k === 'v' && !canvasClipboard.length) return
+          if (k === 'd' && !picked.some((c) => c.id !== 'Blank canvas')) return
+          e.preventDefault()
+          canvasAction(k === 'c' ? 'copy' : k === 'v' ? 'paste' : 'duplicate')
+          return
+        }
         if (!['s', 'z', 'y', 'e', ...(p.design ? ['g', 'd', 'a'] : [])].includes(k)) return
         e.preventDefault()
         if (k === 'g') {
@@ -605,6 +625,153 @@ export function Panel({
     choose('Layers')
     showInspector(true)
     toggle(false)
+  }
+  function addCanvasCopies(layers: Clip[], start: number) {
+    if (!layers.length) return
+    const first = Math.min(...layers.map((c) => c.start))
+    const clips =
+      p.clips.length === 1 && p.clips[0].id === 'Blank canvas' && !p.captions.length ? [] : [...p.clips]
+    const groups = new Map<string, string>()
+    const ids: string[] = []
+    const names = new Set(clips.map((c) => c.id))
+    for (const c of layers) {
+      if (c.group && !groups.has(c.group)) groups.set(c.group, crypto.randomUUID())
+      const id = uniqueLayerName(names, c.id + ' copy')
+      names.add(id)
+      ids.push(id)
+      const offset = c.kind === 'audio' ? 0 : 0.025
+      clips.push({
+        ...c,
+        id,
+        start: start + c.start - first,
+        group: c.group ? groups.get(c.group) : undefined,
+        locked: false,
+        x: clamp(c.x + offset, -4, 5),
+        y: clamp(c.y + offset, -4, 5),
+        keys: c.keys.map((key) =>
+          key.property === 'x' || key.property === 'y'
+            ? { ...key, value: clamp(key.value + offset, -4, 5) }
+            : key,
+        ),
+      })
+    }
+    try {
+      const next = parsePlan({ ...p, clips })
+      edit({ clips: next.clips })
+      const copy = clips.find((c) => c.id === ids.at(-1))!
+      pick(copy.id)
+      multi(ids.slice(0, -1))
+      go(clamp(frame, copy.start, copy.start + copy.frames - 1), duration(next))
+    } catch (e) {
+      error(e instanceof Error ? e.message : 'Could not add the copied layers.')
+    }
+  }
+  function canvasAction(command: CanvasAction) {
+    const layers = picked.filter((c) => c.id !== 'Blank canvas')
+    if (command === 'paste') return addCanvasCopies(canvasClipboard, p.design ? 0 : frame)
+    if (!layers.length) return
+    if (command === 'copy') {
+      copyLayers(layers)
+      return
+    }
+    if (command === 'lock' || command === 'unlock') return changeGroup(command)
+    if (layers.some((c) => c.locked)) return
+    if (command === 'duplicate') return addCanvasCopies(layers, Math.min(...layers.map((c) => c.start)))
+    if (command === 'delete') return timelineAction({ type: 'delete' }, true)
+
+    if (command === 'center-x' || command === 'center-y') {
+      const axis = command === 'center-x' ? 'x' : 'y'
+      const visual = layers.filter((c) => c.kind !== 'audio')
+      if (!visual.length) return
+      const poses = visual.map((c) => {
+        const at = clamp(frame, c.start, c.start + c.frames - 1)
+        return { c, at, pose: layer(c, at) }
+      })
+      const anchors = poses.map(({ pose }) => pose[axis])
+      const delta = 0.5 - (Math.min(...anchors) + Math.max(...anchors)) / 2
+      const aligned = new Map(
+        poses.map(({ c, at, pose }) => [
+          c.id,
+          positionClip(
+            c,
+            at,
+            axis === 'x' ? clamp(pose.x + delta) : pose.x,
+            axis === 'y' ? clamp(pose.y + delta) : pose.y,
+          ),
+        ]),
+      )
+      edit({ clips: p.clips.map((c) => aligned.get(c.id) ?? c) })
+      return
+    }
+
+    const chosen = new Set(layers)
+    const rest = p.clips.filter((c) => !chosen.has(c))
+    const clips = [...p.clips]
+    switch (command) {
+      case 'front':
+        return edit({ clips: [...rest, ...layers] })
+      case 'back':
+        return edit({ clips: [...layers, ...rest] })
+      case 'forward':
+        for (let i = clips.length - 2; i >= 0; i--) {
+          if (chosen.has(clips[i]) && !chosen.has(clips[i + 1]))
+            [clips[i], clips[i + 1]] = [clips[i + 1], clips[i]]
+        }
+        break
+      case 'backward':
+        for (let i = 1; i < clips.length; i++) {
+          if (chosen.has(clips[i]) && !chosen.has(clips[i - 1]))
+            [clips[i], clips[i - 1]] = [clips[i - 1], clips[i]]
+        }
+        break
+    }
+    if (clips.some((c, i) => c !== p.clips[i])) edit({ clips })
+  }
+  function updateCanvasLayer(patch: Partial<Clip>) {
+    const c = p.clips.find((item) => item.id === selected)
+    if (!c || picked.some((item) => item.locked)) return
+    edit({ clips: p.clips.map((item) => (item === c ? { ...c, ...patch } : item)) })
+  }
+  async function replaceCanvasMedia(file: File) {
+    const c = p.clips.find((item) => item.id === selected)
+    if (
+      !c ||
+      (c.kind !== 'video' && c.kind !== 'image') ||
+      picked.some((item) => item.locked) ||
+      replacement.current
+    )
+      return
+    replacement.current = true
+    setReplacing(true)
+    const source = p
+    try {
+      const asset = await ingest(file, (kind, length) => {
+        if (kind !== c.kind)
+          throw Error(c.kind === 'image' ? 'Choose a replacement image.' : 'Choose a replacement video.')
+        const needed = c.trim + seconds(c.head + c.frames + c.tail, p.rate) * c.speed
+        if (c.kind === 'video' && length + 0.001 < needed)
+          throw Error('Use a video long enough to cover the existing trim and duration.')
+        if (latest.current !== source) throw Error('The project changed. Select the layer and retry.')
+      })
+      if (latest.current !== source) throw Error('The project changed. Select the layer and retry.')
+      updateCanvasLayer({ src: asset.src })
+    } catch (e) {
+      error(e instanceof Error ? e.message : 'Could not replace the media.')
+    } finally {
+      replacement.current = false
+      setReplacing(false)
+    }
+  }
+  function openCanvasTool(tool: LayerTool) {
+    choose('Layers')
+    showInspector(true)
+    toggle(false)
+    focus(undefined)
+    requestAnimationFrame(() => {
+      const controls = inspector.current?.querySelector<HTMLElement>('[data-layer-tool="' + tool + '"]')
+      if (controls instanceof HTMLDetailsElement) controls.open = true
+      controls?.scrollIntoView({ block: 'nearest' })
+    })
   }
   async function extractSelectedAudio(c: Clip) {
     if (extracting || c.kind !== 'video' || c.locked) return
@@ -938,20 +1105,12 @@ export function Panel({
             pick(id, add)
           }}
           multiSelect={p.design && multiMode}
-          showLayerControls={() => {
-            pick(selected)
-            requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start' }))
-          }}
-          action={(op) => {
-            if (op === 'lock' || op === 'unlock') return changeGroup(op)
-            const c = p.clips.find((v) => v.id === selected)
-            if (!c || c.locked) return
-            if (op === 'duplicate' || op === 'delete') return timelineAction({ type: op })
-            const items = p.clips.filter((v) => v !== c)
-            if (op === 'front') items.push(c)
-            else items.unshift(c)
-            edit({ clips: items })
-          }}
+          openLayerTool={openCanvasTool}
+          updateLayer={updateCanvasLayer}
+          replaceLayer={(file) => void replaceCanvasMedia(file)}
+          replacingLayer={replacing}
+          action={canvasAction}
+          canPaste={canvasClipboard.length > 0}
           movie={movie}
           onPlay={setPlaying}
           selected={selected}

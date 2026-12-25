@@ -120,7 +120,10 @@ export function releaseFiles() {
   for (const url of addresses.values()) URL.revokeObjectURL(url)
   addresses.clear()
 }
-export async function ingest(file: File) {
+export async function ingest(
+  file: File,
+  validate?: (kind: 'image' | 'video' | 'audio', seconds: number) => void,
+) {
   const kind =
     /^image\//.test(file.type) || /\.(jpg|jpeg|webp|bmp|png)$/i.test(file.name)
       ? 'image'
@@ -153,6 +156,7 @@ export async function ingest(file: File) {
       seconds = m.duration
       if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Missing duration for ' + file.name)
     }
+    validate?.(kind, seconds)
     await store('asset/' + src, file)
     addresses.set(src, url)
     return { src, kind, seconds }

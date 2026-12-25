@@ -275,7 +275,7 @@ export function Layers({
         )}
       </section>
       {visual && (
-        <section>
+        <section data-layer-tool="position">
           <div className="ar-row">
             <h3>
               <Scaling />
@@ -406,7 +406,7 @@ export function Layers({
         </section>
       )}
       <section>
-        <details className="timing">
+        <details className="timing" data-layer-tool="timing">
           <summary>
             Timing &amp; layer order
             <ChevronDown size={14} />

@@ -314,7 +314,7 @@ export function DesignTools({
   return (
     <>
       {['image', 'video'].includes(c.kind) && (
-        <details className="tool-options">
+        <details className="tool-options" data-layer-tool="crop">
           <summary>Crop source</summary>
           <small>
             Trim the source edges, then fit the remaining picture to the canvas. Original media stays

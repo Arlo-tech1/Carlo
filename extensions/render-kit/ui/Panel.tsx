@@ -120,6 +120,8 @@ export function Panel({
   const [naming, nameMode] = useState(false)
   const [focusCue, focus] = useState<{ index: number; typing: boolean }>()
   const help = useRef<HTMLDialogElement>(null)
+  const inspector = useRef<HTMLElement>(null)
+  const inspectorScroll = useRef<HTMLDivElement>(null)
   const [past, history] = useState<Plan[]>([]),
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
@@ -931,7 +933,15 @@ export function Panel({
         <Monitor
           director={director}
           selectedIds={picked.map((c) => c.id)}
-          select={(id, add) => pick(id, add || (p.design && multiMode))}
+          select={(id, add) => {
+            if (id !== selected) inspectorScroll.current?.scrollTo({ top: 0 })
+            pick(id, add)
+          }}
+          multiSelect={p.design && multiMode}
+          showLayerControls={() => {
+            pick(selected)
+            requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start' }))
+          }}
           action={(op) => {
             if (op === 'lock' || op === 'unlock') return changeGroup(op)
             const c = p.clips.find((v) => v.id === selected)
@@ -945,9 +955,14 @@ export function Panel({
           movie={movie}
           onPlay={setPlaying}
           selected={selected}
-          position={(clip) => {
-            const origin = p.clips.find((c) => c.id === clip.id)!
-            const members = picked.some((c) => c.id === origin.id) ? picked : [origin]
+          position={(clip, memberIds) => {
+            const origin = p.clips.find((c) => c.id === clip.id)
+            if (!origin) return
+            const members = memberIds
+              ? p.clips.filter((c) => memberIds.includes(c.id))
+              : picked.some((c) => c.id === origin.id)
+                ? picked
+                : [origin]
             const dx = layer(clip, frame).x - layer(origin, frame).x
             const dy = layer(clip, frame).y - layer(origin, frame).y
             edit({
@@ -994,7 +1009,7 @@ export function Panel({
               setWidth(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)
           }}
         />
-        <aside>
+        <aside ref={inspector}>
           <nav>
             <button className="lib-toggle" onClick={() => toggle(!drawer)} aria-label="Media library">
               <PanelLeft />
@@ -1034,7 +1049,7 @@ export function Panel({
               )
             })}
           </nav>
-          <div className="ar-scroll" key={tab}>
+          <div className="ar-scroll" key={tab} ref={inspectorScroll}>
             {tab === 'Output' ? (
               <>
                 <section>
@@ -1222,7 +1237,7 @@ export function Panel({
                 </section>
               </>
             ) : tab === 'Layers' ? (
-              <Layers {...props} selected={selected} select={(id) => pick(id)} />
+              <Layers {...props} selected={selected} picked={picked} select={(id) => pick(id)} />
             ) : (
               <Captions
                 selected={selected}

@@ -17,6 +17,8 @@ import {
   Scaling,
   Palette,
   Trash2,
+  Lock,
+  EyeOff,
 } from 'lucide-react'
 import type { Inspector } from './Captions.tsx'
 import type { Clip, Property } from '../src/plan.ts'
@@ -37,9 +39,10 @@ export function Layers({
   frame,
   seek,
   selected,
+  picked,
   select,
   error,
-}: Inspector & { selected: string; select: (s: string) => void }) {
+}: Inspector & { selected: string; picked: Clip[]; select: (s: string) => void }) {
   const [prop, property] = useState<Property>('x')
   const i = Math.max(
     0,
@@ -148,6 +151,12 @@ export function Layers({
       set={(v) => update({ [k]: v })}
     />
   )
+  function openLayer(id: string) {
+    const clip = p.clips.find((item) => item.id === id)
+    if (!clip) return
+    select(id)
+    if (frame < clip.start || frame >= clip.start + clip.frames) seek(clip.start)
+  }
   return (
     <>
       <section>
@@ -156,11 +165,30 @@ export function Layers({
           choices={p.clips.map((c) => c.id).reverse()}
           value={c.id}
           names={p.clips.map((c) => c.id).reverse()}
-          set={(id) => {
-            select(id)
-            seek(p.clips.find((t) => t.id === id)!.start)
-          }}
+          set={openLayer}
         />
+        {!p.design && (
+          <details className="tool-options editor-layer-stack">
+            <summary>Layer stack</summary>
+            <ul aria-label="Layer stack">
+              {p.clips.toReversed().map((clip) => (
+                <li key={clip.id}>
+                  <button
+                    type="button"
+                    aria-pressed={picked.includes(clip)}
+                    aria-current={selected === clip.id || undefined}
+                    onClick={() => openLayer(clip.id)}
+                  >
+                    <span>{clip.id}</span>
+                    <small>{clip.kind}</small>
+                    {clip.hidden && <EyeOff aria-label="Hidden" />}
+                    {clip.locked && <Lock aria-label="Locked" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <label className="ar-field">
           Layer name
           <input
@@ -190,7 +218,7 @@ export function Layers({
           />
         </label>
         {visual && <DesignTools key={c.id} plan={p} c={c} update={update} error={error} />}
-        {c.locked && <small>Locked · Use the padlock on the timeline to unlock.</small>}
+        {c.locked && <small>Position locked. Use the layer lock control to unlock.</small>}
         {(c.kind === 'image' || c.kind === 'video') && (
           <GradePanel key={c.id} clip={c} update={update} error={error} />
         )}

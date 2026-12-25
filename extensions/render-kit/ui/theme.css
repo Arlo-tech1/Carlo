@@ -359,12 +359,12 @@ body {
 .editor header .ar-icon:is([aria-label='Sign out'], [aria-label='Home']) {
   display: inline-flex;
 }
-.editor.design-mode .canvas-selection-bar {
+.editor .canvas-selection-bar {
   background: #ffffffed;
   border-color: #bbd5c5;
   box-shadow: 0 8px 24px #12351d18;
 }
-.editor.design-mode .canvas-selection-bar > span {
+.editor .canvas-selection-bar > span {
   color: #234b35;
 }
 .editor .time-label > svg {

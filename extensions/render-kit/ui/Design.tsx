@@ -232,6 +232,8 @@ export function DesignRail({
             <div key={v.id} className={'design-item' + (picked.includes(v) ? ' active' : '')}>
               <button
                 aria-label={'Select layer ' + v.id}
+                aria-pressed={picked.includes(v)}
+                aria-current={selected === v.id || undefined}
                 onClick={(e) => {
                   select(v.id, e.shiftKey || e.metaKey || e.ctrlKey || multiMode)
                   if (frame < v.start || frame >= v.start + v.frames) seek(v.start)

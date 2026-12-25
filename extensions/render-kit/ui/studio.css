@@ -719,7 +719,7 @@
 .editor.design-mode .move-title {
   z-index: 2;
 }
-.editor.design-mode .canvas-selection-bar {
+.editor .canvas-selection-bar {
   position: absolute;
   z-index: 6;
   top: 12px;
@@ -735,7 +735,7 @@
   background: #24242ef2;
   box-shadow: 0 8px 24px #0007;
 }
-.editor.design-mode .canvas-selection-bar > span {
+.editor .canvas-selection-bar > span {
   overflow: hidden;
   max-width: 140px;
   padding-inline: 8px;
@@ -744,12 +744,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.editor.design-mode .canvas-selection-bar button {
+.editor .canvas-selection-bar button {
   flex: none;
   min-width: 36px;
   min-height: 36px;
 }
-.editor.design-mode .canvas-selection-bar button:disabled {
+.editor .canvas-selection-bar button:disabled {
   opacity: 0.4;
 }
 .editor.design-mode .move-title.move-unselected {
@@ -759,7 +759,7 @@
 .editor.design-mode .move-title.move-unselected:hover {
   border-color: #e9e6ffbb;
 }
-.editor.design-mode .move-title textarea {
+.editor .move-title textarea {
   width: 100%;
   height: 100%;
   min-width: 120px;
@@ -775,7 +775,7 @@
   padding: 4px;
   touch-action: auto;
 }
-.editor.design-mode .canvas-menu {
+.editor .canvas-menu {
   position: absolute;
   z-index: 12;
   display: grid;
@@ -788,11 +788,11 @@
   border-radius: 9px;
   box-shadow: 0 10px 30px #0008;
 }
-.editor.design-mode .canvas-menu button {
+.editor .canvas-menu button {
   justify-content: flex-start;
   background: transparent;
 }
-.editor.design-mode .canvas-menu button:hover {
+.editor .canvas-menu button:hover {
   background: #444052;
 }
 .editor .panel-toggle {
@@ -838,5 +838,88 @@
 @media (max-width: 435px) {
   .editor header .save-plan {
     display: none;
+  }
+}
+
+.editor .ar-picture[data-interactive] {
+  touch-action: none;
+}
+.editor .canvas-selection-bar .canvas-properties {
+  display: none;
+}
+.editor .canvas-selection-bar .overlap-trigger {
+  padding-inline: 8px;
+}
+.editor .canvas-layer-picker {
+  position: absolute;
+  z-index: 13;
+  inset: 59px auto auto 50%;
+  transform: translateX(-50%);
+  width: min(280px, calc(100% - 18px));
+  border: 1px solid #bbd5c5;
+  border-radius: 10px;
+  background: #fff;
+  color: #234b35;
+  box-shadow: 0 8px 24px #12351d28;
+  padding: 6px;
+}
+.canvas-layer-picker > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 7px;
+}
+.canvas-layer-picker ul,
+.editor-layer-stack ul {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  max-height: 220px;
+}
+.canvas-layer-picker ul {
+  max-height: min(220px, max(60px, calc(100cqh - 118px)));
+}
+.editor .canvas-layer-picker li button,
+.editor .editor-layer-stack li button {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 8px;
+  color: #234b35;
+  background: #f7faf8;
+}
+.editor .canvas-layer-picker li button[aria-pressed='true'],
+.editor .editor-layer-stack li button[aria-pressed='true'],
+.editor .canvas-layer-picker li button:hover,
+.editor .editor-layer-stack li button:hover {
+  background: #def2e8;
+}
+.canvas-layer-picker li span,
+.editor-layer-stack li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
+}
+.canvas-layer-picker li small,
+.editor-layer-stack li small {
+  text-transform: capitalize;
+}
+.editor .canvas-menu {
+  max-height: 100%;
+  overflow: auto;
+}
+@media (max-width: 760px) {
+  .editor .canvas-selection-bar .canvas-properties {
+    display: inline-flex;
+  }
+  .editor .canvas-selection-bar button {
+    min-width: 31px;
+    padding-inline: 5px;
   }
 }

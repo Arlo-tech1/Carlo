@@ -1,6 +1,8 @@
 import { TitleMove } from './TitleMove.tsx'
 import type { Director } from './director.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { MouseEvent, PointerEvent } from 'react'
+import { selectedSet } from './cut.ts'
 import {
   Play,
   Pause,
@@ -14,11 +16,15 @@ import {
   RefreshCw,
   Scan,
   Film,
+  Layers as LayerIcon,
+  Check,
+  X,
   Copy,
   Lock,
   LockOpen,
   Trash2,
   Type,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
@@ -33,8 +39,10 @@ type Props = {
   selected?: string
   selectedIds?: string[]
   select?: (id: string, add?: boolean) => void
+  multiSelect?: boolean
+  showLayerControls?: () => void
   action?: (op: 'duplicate' | 'delete' | 'front' | 'back' | 'lock' | 'unlock') => void
-  position: (c: Clip) => void
+  position: (c: Clip, members?: string[]) => void
   movie?: Movie
   plan: Plan
   frame: number
@@ -59,6 +67,8 @@ export function Monitor({
   selected,
   selectedIds,
   select,
+  multiSelect,
+  showLayerControls,
   action,
   position,
 }: Props) {
@@ -72,15 +82,28 @@ export function Monitor({
     | {
         pointer: number
         clip: Clip
+        clickId: string
         members: string[]
         x: number
         y: number
         clientX: number
         clientY: number
+        bounds: DOMRect
+        canMove: boolean
         moved: boolean
       }
     | undefined
   >(undefined)
+  const [moving, previewPosition] = useState<{ id: string; x: number; y: number }>()
+  const [overlap, setOverlap] = useState<{ ids: string[]; frame: number; plan: Plan }>()
+  const [layerPicker, showLayerPicker] = useState(false)
+  const overlapButton = useRef<HTMLButtonElement>(null)
+  const pickerId = useId()
+  const picker = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (layerPicker) picker.current?.querySelector<HTMLButtonElement>('li button')?.focus()
+  }, [layerPicker])
+  const overlapping = overlap?.frame === frame && overlap.plan === p ? overlap.ids : []
   const count = duration(p)
   const [draftQuality, setDraftQuality] = useState(false)
   const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
@@ -95,20 +118,16 @@ export function Monitor({
   const [editTextRequest, requestTextEdit] = useState(0)
   const [menu, setMenu] = useState<{ x: number; y: number }>()
   const title =
-    director &&
-    !playing &&
-    !busy &&
-    p.clips.find(
-      (c) =>
-        c.id === selected &&
-        (c.kind === 'text' ||
-          c.kind === 'image' ||
-          c.kind === 'video' ||
-          ((transform || p.design) && c.kind !== 'audio')) &&
-        !c.hidden &&
-        frame >= c.start &&
-        frame < c.start + c.frames,
-    )
+    director && !playing && !busy
+      ? p.clips.find(
+          (c) =>
+            c.id === selected &&
+            c.kind !== 'audio' &&
+            !c.hidden &&
+            frame >= c.start &&
+            frame < c.start + c.frames,
+        )
+      : undefined
   const handles = title ? [title] : []
   const selectionLocked =
     selectedIds?.some((id) => p.clips.find((c) => c.id === id)?.locked) ?? !!(title && title.locked)
@@ -123,6 +142,7 @@ export function Monitor({
       e.preventDefault()
       e.stopPropagation()
       pending.current = undefined
+      previewPosition(undefined)
       showSnapGuides(undefined)
       director?.frame(current.current)
     }
@@ -172,6 +192,131 @@ export function Monitor({
     tick()
     return () => cancelAnimationFrame(id)
   }, [playing, p.rate, count, playback, update])
+  function layersAt(event: MouseEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return (
+      director?.hitTests(
+        frame,
+        (event.clientX - rect.left) / rect.width,
+        (event.clientY - rect.top) / rect.height,
+      ) ?? []
+    )
+  }
+  function rememberLayers(ids: string[]) {
+    setOverlap(ids.length > 1 ? { ids, frame, plan: p } : undefined)
+    showLayerPicker(false)
+  }
+  function startMove(event: PointerEvent<HTMLDivElement>) {
+    if (
+      !director ||
+      playing ||
+      busy ||
+      pending.current ||
+      event.button !== 0 ||
+      (event.target as Element).closest('button, [data-mode], [data-move-handle], textarea')
+    )
+      return
+
+    setMenu(undefined)
+    const hits = layersAt(event)
+    rememberLayers(hits)
+    const outline = (event.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
+    const add = multiSelect || event.shiftKey || event.metaKey || event.ctrlKey
+    const cycle = event.altKey && hits.length > 1
+    const clickId = cycle ? hits[(hits.indexOf(selected ?? '') + 1) % hits.length] : (hits[0] ?? outline)
+    if (!clickId) return
+    // The visible pixel decides a click. The active outline remains a drag target,
+    // including when its layer is behind another layer or has transparent pixels.
+    const dragId = !add && !cycle && outline === selected ? (outline ?? clickId) : clickId
+    const clip = p.clips.find((item) => item.id === dragId)
+    if (!clip) return
+    event.stopPropagation()
+    if (add) {
+      select?.(clickId, true)
+      return
+    }
+
+    const members = selectedIds?.includes(dragId)
+      ? selectedIds
+      : selectedSet(p, dragId).map((item) => item.id)
+    const pose = layer(clip, frame)
+    pending.current = {
+      pointer: event.pointerId,
+      clip,
+      clickId,
+      members,
+      x: pose.x,
+      y: pose.y,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      bounds: event.currentTarget.getBoundingClientRect(),
+      canMove: !p.clips.some((item) => members.includes(item.id) && item.locked),
+      moved: false,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    event.preventDefault()
+  }
+  function dragPosition(event: PointerEvent<HTMLDivElement>, drag: NonNullable<typeof pending.current>) {
+    const rect = drag.bounds
+    return snapCanvas(
+      p,
+      drag.clip,
+      frame,
+      drag.x + (event.clientX - drag.clientX) / rect.width,
+      drag.y + (event.clientY - drag.clientY) / rect.height,
+      rect.width,
+      rect.height,
+      event.altKey,
+      drag.members,
+    )
+  }
+  function moveLayer(event: PointerEvent<HTMLDivElement>) {
+    const drag = pending.current
+    if (!drag?.canMove || drag.pointer !== event.pointerId || !director) return
+    const threshold = event.pointerType === 'touch' ? 5 : 3
+    if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < threshold)
+      return
+    if (!drag.moved && !selectedIds?.includes(drag.clip.id)) select?.(drag.clip.id, false)
+    drag.moved = true
+    const { x, y, guideX, guideY } = dragPosition(event, drag)
+    showSnapGuides({ x: guideX, y: guideY })
+    previewPosition({ id: drag.clip.id, x, y })
+    director.frame(frame, director.canvas, previewMove(p, drag.members, drag.clip, frame, x, y))
+    event.stopPropagation()
+  }
+  function finishMove(event: PointerEvent<HTMLDivElement>) {
+    const drag = pending.current
+    if (!drag || drag.pointer !== event.pointerId) return
+    pending.current = undefined
+    previewPosition(undefined)
+    showSnapGuides(undefined)
+    if (event.type === 'pointerup' && drag.moved) {
+      const { x, y } = dragPosition(event, drag)
+      position(positionClip(drag.clip, frame, x, y), drag.members)
+    } else {
+      if (event.type === 'pointerup') select?.(drag.clickId, false)
+      director?.frame(frame)
+    }
+    event.stopPropagation()
+  }
+  function openContext(event: MouseEvent<HTMLDivElement>) {
+    if (!director || busy || playing || (event.target as Element).closest('button, textarea')) return
+    const hits = layersAt(event)
+    rememberLayers(hits)
+    const hit = hits.includes(selected ?? '') ? selected : hits[0]
+    if (!hit) return
+    event.preventDefault()
+    select?.(hit, false)
+    const rect = area.current!.getBoundingClientRect()
+    setMenu({
+      x: Math.max(0, Math.min(event.clientX - rect.left, rect.width - 182)),
+      y: Math.max(0, Math.min(event.clientY - rect.top, rect.height - 230)),
+    })
+  }
+  function closeLayerPicker() {
+    showLayerPicker(false)
+    overlapButton.current?.focus()
+  }
   return (
     <div className="ar-work">
       <div className="ar-monitor">
@@ -218,39 +363,116 @@ export function Monitor({
           <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
             <Scan />
           </IconButton>
-          {p.design && (
-            <small className="canvas-tip">Click to select · Drag to move · Alt-click behind</small>
-          )}
+          {director && <small className="canvas-tip">Click to select · Drag to move</small>}
         </div>
-        <div className="ar-screen" ref={area}>
-          {p.design && title && (
+        <div
+          className="ar-screen"
+          ref={area}
+          onPointerDown={(event) => {
+            if (event.target !== event.currentTarget) return
+            setMenu(undefined)
+            showLayerPicker(false)
+          }}
+        >
+          {(title || overlapping.length > 1) && !playing && !busy && (
             <div className="canvas-selection-bar" aria-label="Selected layer actions">
-              <span title={title.id}>{title.id}</span>
-              {title.kind === 'text' && !selectionLocked && (
+              {title && <span title={title.id}>{title.id}</span>}
+              {overlapping.length > 1 && (
+                <button
+                  ref={overlapButton}
+                  type="button"
+                  className="overlap-trigger"
+                  aria-label="Pick overlapping layer"
+                  aria-expanded={layerPicker}
+                  aria-controls={pickerId}
+                  title="Pick overlapping layer"
+                  onClick={() => showLayerPicker(!layerPicker)}
+                >
+                  <LayerIcon aria-hidden="true" /> Overlap ({overlapping.length})
+                </button>
+              )}
+              {title?.kind === 'text' && !selectionLocked && (
                 <IconButton label="Edit selected text" click={() => requestTextEdit((n) => n + 1)}>
                   <Type />
                 </IconButton>
               )}
-              <IconButton
-                label="Duplicate selected layer"
-                disabled={selectionLocked}
-                click={() => action?.('duplicate')}
-              >
-                <Copy />
-              </IconButton>
-              <IconButton
-                label={selectionLocked ? 'Unlock selected layers' : 'Lock selected layers'}
-                click={() => action?.(selectionLocked ? 'unlock' : 'lock')}
-              >
-                {selectionLocked ? <LockOpen /> : <Lock />}
-              </IconButton>
-              <IconButton
-                label="Delete selected layer"
-                disabled={selectionLocked || title.id === 'Blank canvas'}
-                click={() => action?.('delete')}
-              >
-                <Trash2 />
-              </IconButton>
+              {title && (
+                <>
+                  {showLayerControls && (
+                    <button
+                      className="canvas-properties"
+                      type="button"
+                      aria-label="Edit layer controls"
+                      title="Edit layer controls"
+                      onClick={showLayerControls}
+                    >
+                      <SlidersHorizontal />
+                    </button>
+                  )}
+                  <IconButton
+                    label="Duplicate selected layer"
+                    disabled={selectionLocked}
+                    click={() => action?.('duplicate')}
+                  >
+                    <Copy />
+                  </IconButton>
+                  <IconButton
+                    label={selectionLocked ? 'Unlock selected layers' : 'Lock selected layers'}
+                    click={() => action?.(selectionLocked ? 'unlock' : 'lock')}
+                  >
+                    {selectionLocked ? <LockOpen /> : <Lock />}
+                  </IconButton>
+                  <IconButton
+                    label="Delete selected layer"
+                    disabled={selectionLocked || title.id === 'Blank canvas'}
+                    click={() => action?.('delete')}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                </>
+              )}
+            </div>
+          )}
+          {layerPicker && overlapping.length > 1 && !playing && !busy && (
+            <div
+              className="canvas-layer-picker"
+              ref={picker}
+              id={pickerId}
+              role="group"
+              aria-label="Overlapping layers"
+              onKeyDown={(event) => {
+                event.stopPropagation()
+                if (event.key === 'Escape') closeLayerPicker()
+              }}
+            >
+              <div>
+                <strong>Overlapping layers</strong>
+                <IconButton label="Close layer picker" click={closeLayerPicker}>
+                  <X />
+                </IconButton>
+              </div>
+              <ul>
+                {overlapping.map((id) => {
+                  const clip = p.clips.find((item) => item.id === id)!
+                  return (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        aria-pressed={selected === id}
+                        onClick={() => {
+                          select?.(id, false)
+                          closeLayerPicker()
+                        }}
+                      >
+                        <span>{clip.id}</span>
+                        <small>{clip.kind}</small>
+                        {clip.locked && <Lock aria-label="Locked" />}
+                        {selected === id && <Check aria-hidden="true" />}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
           )}
           <button className="exit-expanded" onClick={() => area.current?.classList.remove('expanded')}>
@@ -259,122 +481,22 @@ export function Monitor({
           {movie || director ? (
             <div
               className="ar-picture"
-              onClick={() => menu && setMenu(undefined)}
-              onPointerDownCapture={(e) => {
+              data-interactive={director ? true : undefined}
+              onPointerDownCapture={startMove}
+              onPointerMoveCapture={moveLayer}
+              onPointerUpCapture={finishMove}
+              onPointerCancelCapture={finishMove}
+              onLostPointerCapture={finishMove}
+              onContextMenu={openContext}
+              onDoubleClick={(event) => {
                 if (
-                  !director ||
-                  playing ||
-                  busy ||
-                  e.button !== 0 ||
-                  (e.target as Element).closest('[data-mode], textarea')
+                  title?.kind !== 'text' ||
+                  selectionLocked ||
+                  (event.target as Element).closest('button, textarea, [data-mode], [data-move-handle]')
                 )
                   return
-                const handle = (e.target as Element).closest('[data-layer]')?.getAttribute('data-layer')
-                if (handle === selected && !e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) return
-                const rect = e.currentTarget.getBoundingClientRect()
-                const hits = director.hitTests(
-                  frame,
-                  (e.clientX - rect.left) / rect.width,
-                  (e.clientY - rect.top) / rect.height,
-                )
-                const hit =
-                  e.altKey && hits.length > 1
-                    ? hits[(hits.indexOf(selected ?? '') + 1) % hits.length]
-                    : hits[0]
-                if (!hit) return
-                const add = e.shiftKey || e.metaKey || e.ctrlKey
-                if (add || !selectedIds?.includes(hit)) select?.(hit, add)
-                e.stopPropagation()
-                if (add) return
-                const clip = p.clips.find((c) => c.id === hit)
-                const members = selectedIds?.includes(hit) ? selectedIds : [hit]
-                if (!clip || members.some((id) => p.clips.find((c) => c.id === id)?.locked)) return
-                const current = layer(clip, frame)
-                pending.current = {
-                  pointer: e.pointerId,
-                  clip,
-                  members,
-                  x: current.x,
-                  y: current.y,
-                  clientX: e.clientX,
-                  clientY: e.clientY,
-                  moved: false,
-                }
-                e.currentTarget.setPointerCapture(e.pointerId)
-                e.preventDefault()
+                if (layersAt(event)[0] === title.id) requestTextEdit((n) => n + 1)
               }}
-              onPointerMoveCapture={(e) => {
-                const drag = pending.current
-                if (!drag || drag.pointer !== e.pointerId || !director) return
-                if (Math.hypot(e.clientX - drag.clientX, e.clientY - drag.clientY) < 2 && !drag.moved)
-                  return
-                drag.moved = true
-                const rect = e.currentTarget.getBoundingClientRect()
-                const snapped = snapCanvas(
-                  p,
-                  drag.clip,
-                  frame,
-                  drag.x + (e.clientX - drag.clientX) / rect.width,
-                  drag.y + (e.clientY - drag.clientY) / rect.height,
-                  rect.width,
-                  rect.height,
-                  e.altKey,
-                  drag.members,
-                )
-                showSnapGuides({ x: snapped.guideX, y: snapped.guideY })
-                director.frame(
-                  frame,
-                  director.canvas,
-                  previewMove(p, drag.members, drag.clip, frame, snapped.x, snapped.y),
-                )
-                e.stopPropagation()
-              }}
-              onPointerUpCapture={(e) => {
-                const drag = pending.current
-                if (!drag || drag.pointer !== e.pointerId) return
-                pending.current = undefined
-                showSnapGuides(undefined)
-                if (drag.moved) {
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const snapped = snapCanvas(
-                    p,
-                    drag.clip,
-                    frame,
-                    drag.x + (e.clientX - drag.clientX) / rect.width,
-                    drag.y + (e.clientY - drag.clientY) / rect.height,
-                    rect.width,
-                    rect.height,
-                    e.altKey,
-                    drag.members,
-                  )
-                  position(positionClip(drag.clip, frame, snapped.x, snapped.y))
-                } else director?.frame(frame)
-                e.stopPropagation()
-              }}
-              onPointerCancelCapture={() => {
-                pending.current = undefined
-                showSnapGuides(undefined)
-                director?.frame(frame)
-              }}
-              onContextMenu={
-                p.design
-                  ? (e) => {
-                      e.preventDefault()
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      const hit = director?.hitTest(
-                        frame,
-                        (e.clientX - rect.left) / rect.width,
-                        (e.clientY - rect.top) / rect.height,
-                      )
-                      if (!hit) return setMenu(undefined)
-                      select?.(hit)
-                      setMenu({
-                        x: Math.max(0, Math.min(e.clientX - rect.left, rect.width - 168)),
-                        y: Math.max(0, Math.min(e.clientY - rect.top, rect.height - 180)),
-                      })
-                    }
-                  : undefined
-              }
               style={{
                 aspectRatio: p.width + '/' + p.height,
                 width: 'min(100cqw, ' + (100 * p.width) / p.height + 'cqh)',
@@ -440,59 +562,82 @@ export function Monitor({
                   <TitleMove
                     key={c.id + ':' + frame}
                     plan={p}
-                    selection={layer(c, frame)}
+                    selection={{
+                      ...layer(c, frame),
+                      ...(moving?.id === c.id ? { x: moving.x, y: moving.y } : {}),
+                    }}
                     director={director}
                     frame={frame}
                     commit={position}
                     selected={selectedIds?.includes(c.id) ?? c.id === selected}
                     selectedIds={selectedIds}
+                    showHandles={transform || p.design || c.kind !== 'shape'}
                     editRequest={editTextRequest}
-                    select={select}
                   />
                 ))}
-              {p.design && menu && (
-                <div className="canvas-menu" style={{ left: menu.x, top: menu.y }}>
-                  <button
-                    onClick={() => {
-                      action?.('duplicate')
-                      setMenu(undefined)
-                    }}
-                  >
-                    Duplicate
-                  </button>
-                  <button
-                    onClick={() => {
-                      action?.('front')
-                      setMenu(undefined)
-                    }}
-                  >
-                    Bring to front
-                  </button>
-                  <button
-                    onClick={() => {
-                      action?.('back')
-                      setMenu(undefined)
-                    }}
-                  >
-                    Send to back
-                  </button>
-                  <button
-                    onClick={() => {
-                      action?.('delete')
-                      setMenu(undefined)
-                    }}
-                  >
-                    Delete
-                  </button>
-                  <button onClick={() => setMenu(undefined)}>Close menu</button>
-                </div>
-              )}
               {guides && <div className="ar-guides" />}
             </div>
           ) : (
             <div className="ar-empty">
               <Film size={32} />
               <p>{busy ? 'Preparing your preview…' : 'Build a preview to review playback.'}</p>
+            </div>
+          )}
+          {menu && !playing && !busy && (
+            <div
+              className="canvas-menu"
+              style={{ left: menu.x, top: menu.y }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setMenu(undefined)
+                }
+              }}
+            >
+              {overlapping.length > 1 && (
+                <button
+                  onClick={() => {
+                    setMenu(undefined)
+                    showLayerPicker(true)
+                    overlapButton.current?.focus()
+                  }}
+                >
+                  Pick overlapping layer
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  action?.('duplicate')
+                  setMenu(undefined)
+                }}
+              >
+                Duplicate
+              </button>
+              <button
+                onClick={() => {
+                  action?.('front')
+                  setMenu(undefined)
+                }}
+              >
+                Bring to front
+              </button>
+              <button
+                onClick={() => {
+                  action?.('back')
+                  setMenu(undefined)
+                }}
+              >
+                Send to back
+              </button>
+              <button
+                onClick={() => {
+                  action?.('delete')
+                  setMenu(undefined)
+                }}
+              >
+                Delete
+              </button>
+              <button onClick={() => setMenu(undefined)}>Close menu</button>
             </div>
           )}
           {before && <strong className="original-label">Original colours</strong>}

@@ -16,8 +16,8 @@ type Props = {
   commit: (clip: Clip) => void
   selected?: boolean
   selectedIds?: string[]
+  showHandles?: boolean
   editRequest?: number
-  select?: (id: string, add?: boolean) => void
 }
 export function TitleMove({
   plan,
@@ -27,8 +27,8 @@ export function TitleMove({
   commit,
   selected = true,
   selectedIds,
+  showHandles = true,
   editRequest = 0,
-  select,
 }: Props) {
   const drag = useRef<Drag | undefined>(undefined)
   const [offset, move] = useState<Pose>()
@@ -61,8 +61,11 @@ export function TitleMove({
   }, [director, frame])
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
-    if (editing) return
-    if (!selected) select?.(c.id, e.shiftKey || e.metaKey || e.ctrlKey)
+    const target = e.target as Element
+    const mode = target.closest('[data-move-handle]')
+      ? 'move'
+      : target.closest('[data-mode]')?.getAttribute('data-mode')
+    if (editing || !mode) return
     if (c.locked || selectedIds?.some((id) => plan.clips.find((v) => v.id === id)?.locked)) return
     e.preventDefault()
     const box = e.currentTarget.parentElement!.getBoundingClientRect()
@@ -71,7 +74,7 @@ export function TitleMove({
       box,
       x: e.clientX,
       y: e.clientY,
-      mode: (e.target as Element).closest('[data-mode]')?.getAttribute('data-mode') || 'move',
+      mode,
       pointer: e.pointerId,
     }
   }
@@ -202,12 +205,6 @@ export function TitleMove({
         onPointerUp={stop}
         onPointerCancel={stop}
         onLostPointerCapture={stop}
-        onDoubleClick={() => {
-          if (c.kind === 'text' && !c.locked) {
-            write(c.text ?? '')
-            setEditing(true)
-          }
-        }}
       >
         {editing ? (
           <textarea
@@ -236,9 +233,9 @@ export function TitleMove({
           selected &&
           (c.locked ? (
             <Lock aria-label="Position locked" />
-          ) : (
+          ) : showHandles ? (
             <>
-              <Move />
+              <Move data-move-handle="" aria-label={'Move layer ' + c.id} />
               <i data-mode="rotate" title="Rotate">
                 <RotateCw />
               </i>
@@ -246,7 +243,7 @@ export function TitleMove({
                 <Scaling />
               </i>
             </>
-          ))
+          ) : null)
         )}
       </div>
     </>

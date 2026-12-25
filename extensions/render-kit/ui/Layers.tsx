@@ -3,10 +3,9 @@ import { TypeTools } from './TypeTools.tsx'
 import { GradePanel } from './Grade.tsx'
 import { Tempo } from './Tempo.tsx'
 import { KeyGraph } from './KeyGraph.tsx'
-import { positionClip } from './timeline.ts'
+import { canAddKeyframe, keyframeProperties, positionClip } from './timeline.ts'
 import { changeLayer } from '../src/edits.ts'
 import type { Operation } from '../src/edits.ts'
-import { useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -22,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { Inspector } from './Captions.tsx'
 import type { Clip, Property } from '../src/plan.ts'
-import { properties, animations, easings, effects, channels } from '../src/plan.ts'
+import { animations, easings, effects, channels } from '../src/plan.ts'
 import { Select, Field, Switch, IconButton } from './Controls.tsx'
 
 const limits: Record<Property, [number, number]> = {
@@ -43,8 +42,16 @@ export function Layers({
   select,
   error,
   openFonts,
-}: Inspector & { selected: string; picked: Clip[]; select: (s: string) => void; openFonts: () => void }) {
-  const [prop, property] = useState<Property>('x')
+  keyProperty,
+  setKeyProperty,
+}: Inspector & {
+  selected: string
+  picked: Clip[]
+  select: (s: string) => void
+  openFonts: () => void
+  keyProperty: Property
+  setKeyProperty: (property: Property) => void
+}) {
   const i = Math.max(
     0,
     p.clips.findIndex((c) => c.id === selected),
@@ -69,8 +76,8 @@ export function Layers({
   }
   const visual = c.kind !== 'audio',
     audio = c.kind === 'video' || c.kind === 'audio'
-  const allowed = properties.filter((k) => (k === 'volume' ? audio : visual))
-  const channel = allowed.includes(prop) ? prop : allowed[0]
+  const allowed = keyframeProperties(c)
+  const channel = allowed.includes(keyProperty) ? keyProperty : allowed[0]
   const sorted = c.keys.filter((k) => k.property === channel).sort((a, b) => a.at - b.at)
   function slider(
     key: 'scale' | 'opacity' | 'brightness' | 'contrast' | 'saturation',
@@ -164,9 +171,9 @@ export function Layers({
         <Diamond size={14} /> Keyframes
       </h3>
       <div className="ar-row">
-        <Select label="Property" choices={allowed} value={channel} set={property} />
+        <Select label="Property" choices={allowed} value={channel} set={setKeyProperty} />
         <button
-          disabled={c.locked || c.id === 'Blank canvas' || !inside || sorted.some((k) => k.at === at)}
+          disabled={!canAddKeyframe(c, channel, at)}
           onClick={() =>
             update({
               keys: [

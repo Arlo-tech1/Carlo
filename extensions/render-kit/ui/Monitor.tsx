@@ -48,6 +48,7 @@ type Props = {
   position: (c: Clip, members?: string[]) => void
   movie?: Movie
   plan: Plan
+  setBackground: (color: string) => void
   frame: number
   update: (n: number) => void
   go: (n: number) => void
@@ -60,6 +61,7 @@ export function Monitor({
   director,
   movie,
   plan: p,
+  setBackground,
   frame,
   update,
   go,
@@ -344,7 +346,7 @@ export function Monitor({
       <div className="ar-monitor">
         <div className="ar-monitorbar">
           <h3>{p.design ? 'Canvas' : p.motionGraphics ? 'Motion' : 'Player'}</h3>
-          <span>
+          <span className="monitor-dimensions">
             {director
               ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
               : movie
@@ -352,6 +354,17 @@ export function Monitor({
                 : 'Offline render'}
           </span>
           <span className="ar-push" />
+          {!p.design && (
+            <label className="canvas-background" title="Canvas background color">
+              <input
+                type="color"
+                aria-label="Canvas background color"
+                value={p.background}
+                onChange={(e) => setBackground(e.currentTarget.value)}
+              />
+              <span>Background</span>
+            </label>
+          )}
           {director && (
             <button
               aria-pressed={draftQuality}

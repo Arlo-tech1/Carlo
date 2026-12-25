@@ -1,9 +1,9 @@
 import { Lock, LockOpen, Group, Ungroup, SquareDashedMousePointer } from 'lucide-react'
 import { moveClips, selectedSet } from './cut.ts'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import type { Clip, Plan, Cue } from '../src/plan.ts'
-import { duration, clamp, parsePlan, seconds } from '../src/plan.ts'
+import type { Clip, Plan, Cue, Key, Property } from '../src/plan.ts'
+import { duration, clamp, parsePlan, seconds, channels } from '../src/plan.ts'
 import { clock } from '../src/subtitles.ts'
 import {
   Film,
@@ -29,16 +29,30 @@ import {
   Blend,
   Maximize2,
   AudioLines,
+  DiamondPlus,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { Waveform } from './Waveform.tsx'
-import { lanes, closeGap, adjust, adjustCue, splitCue, snapDelta } from './timeline.ts'
+import {
+  lanes,
+  closeGap,
+  adjust,
+  adjustCue,
+  splitCue,
+  snapDelta,
+  canAddKeyframe,
+  keyframeProperties,
+} from './timeline.ts'
+import { keyframeLabels, TimelineKeyframes } from './TimelineKeyframes.tsx'
+import './timeline-keyframes.css'
 import type { Lane, Edge } from './timeline.ts'
 import type { Previews } from './previews.ts'
 import type { Operation } from '../src/edits.ts'
 const icons = { Visual: Film, Overlay: Image, Text: Type, Audio: Music2, Captions }
 type Props = {
   plan: Plan
+  keyProperty: Property
+  setKeyProperty: (property: Property) => void
   frame: number
   go: (n: number, limit?: number) => void
   selected: string
@@ -80,6 +94,8 @@ function tickLabel(n: number, p: Plan, step: number) {
 }
 export function Tracks({
   plan: p,
+  keyProperty,
+  setKeyProperty,
   frame,
   go,
   selected,
@@ -120,6 +136,27 @@ export function Tracks({
   const drag = useRef<Gesture | null>(null)
   const activeCue = cueIndex === undefined ? undefined : p.captions[cueIndex]
   const selectedClip = activeCue ? undefined : p.clips.find((c) => c.id === selected)
+  const keyClip = selectedClip?.id === 'Blank canvas' ? undefined : selectedClip
+  const keyProperties = keyClip ? keyframeProperties(keyClip) : []
+  const channel = keyProperties.includes(keyProperty) ? keyProperty : keyProperties[0]
+  const localFrame = keyClip ? frame - keyClip.start + keyClip.head : 0
+  const addKey = !!keyClip && canAddKeyframe(keyClip, channel, localFrame)
+  const hasKey = keyClip?.keys.some((key) => key.property === channel && key.at === localFrame)
+  function editKeys(clip: Clip, keys: Key[]) {
+    edit({ clips: p.clips.map((item) => (item.id === clip.id ? { ...item, keys } : item)) })
+  }
+  function addTimelineKey() {
+    if (!keyClip || !addKey) return
+    editKeys(keyClip, [
+      ...keyClip.keys,
+      {
+        at: localFrame,
+        property: channel,
+        value: channels(keyClip)(channel, localFrame),
+        ease: 'linear',
+      },
+    ])
+  }
   useEffect(() => {
     if (selectedClip?.kind !== 'audio') return
     const id = requestAnimationFrame(() => {
@@ -359,93 +396,107 @@ export function Tracks({
     const visible = short ? limit : v.frames
     const length = Math.min(40, Math.max(1, Math.ceil(((visible / count) * px) / 82)))
     return (
-      <div
-        key={c.id}
-        data-clip-id={c.id}
-        tabIndex={0}
-        role="button"
-        aria-label={'Edit ' + c.id}
-        aria-pressed={!activeCue && picked.includes(c)}
-        className={[
-          'edit-block',
-          c.kind,
-          c.kind === 'video' ? 'ar-shot' : '',
-          c.locked ? 'locked' : '',
-          c.group ? 'grouped' : '',
-          muted ? 'dim' : '',
-          !activeCue && picked.includes(c) ? 'selected' : '',
-          v !== c ? 'moving' : '',
-          short ? 'joined' : '',
-        ].join(' ')}
-        title={c.id + ' · ' + v.start + '–' + (v.start + v.frames) + ' fr'}
-        style={{ left: percent(v.start), width: percent(visible) }}
-        onPointerDown={(e) => begin(e, c.id, c.start, c.start + c.frames)}
-        onPointerMove={(e) => update(e, c, undefined)}
-        onPointerCancel={cancel}
-        onPointerUp={(e) => update(e, c, undefined, true)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+      <Fragment key={c.id}>
+        <div
+          data-clip-id={c.id}
+          tabIndex={0}
+          role="button"
+          aria-label={'Edit ' + c.id}
+          aria-pressed={!activeCue && picked.includes(c)}
+          className={[
+            'edit-block',
+            c.kind,
+            c.kind === 'video' ? 'ar-shot' : '',
+            c.locked ? 'locked' : '',
+            c.group ? 'grouped' : '',
+            muted ? 'dim' : '',
+            !activeCue && picked.includes(c) ? 'selected' : '',
+            v !== c ? 'moving' : '',
+            short ? 'joined' : '',
+          ].join(' ')}
+          title={c.id + ' · ' + v.start + '–' + (v.start + v.frames) + ' fr'}
+          style={{ left: percent(v.start), width: percent(visible) }}
+          onPointerDown={(e) => begin(e, c.id, c.start, c.start + c.frames)}
+          onPointerMove={(e) => update(e, c, undefined)}
+          onPointerCancel={cancel}
+          onPointerUp={(e) => update(e, c, undefined, true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              select(c.id)
+              go(c.start)
+            }
+          }}
+          onDoubleClick={() => {
             select(c.id)
             go(c.start)
-          }
-        }}
-        onDoubleClick={() => {
-          select(c.id)
-          go(c.start)
-        }}
-      >
-        {images.length > 0 && (
-          <div className="strip">
-            {Array.from({ length }, (_, i) => (
-              <img
-                draggable={false}
-                alt=""
-                key={i}
-                src={
-                  images[
-                    Math.min(
-                      images.length - 1,
-                      Math.floor(((v.head + (visible * i) / length) / total) * images.length),
-                    )
-                  ]
-                }
-              />
-            ))}
-          </div>
-        )}
-        {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
-        <span className="clip-name">
-          {c.locked ? <Lock /> : c.group ? <Group /> : null}
-          {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : null}
-          {v !== c
-            ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
-            : c.kind === 'text'
-              ? c.text
-              : c.id}
-        </span>
-        {c.transition !== 'cut' && c.head < c.overlap && (
-          <span className="transition-label" title={c.transition}>
-            <Blend />
-          </span>
-        )}
-        {c.keys.length > 0 &&
-          [...new Set(c.keys.map((k) => k.at))]
-            .filter((at) => at >= v.head && at < v.head + visible)
-            .map((at) => (
-              <b key={at} className="key-notch" style={{ left: (100 * (at - v.head)) / visible + '%' }} />
-            ))}
-        <i data-edge="in" title="Trim start" />
-        <i data-edge="out" title={short ? 'Trim end including transition' : 'Trim end'} />
-        <button
-          tabIndex={-1}
-          aria-label={(muted ? 'Enable ' : 'Disable ') + c.id}
-          className="clip-toggle"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => toggleClip(c)}
+          }}
         >
-          {c.kind === 'audio' ? muted ? <VolumeX /> : <Volume2 /> : muted ? <EyeOff /> : <Eye />}
-        </button>
-      </div>
+          {images.length > 0 && (
+            <div className="strip">
+              {Array.from({ length }, (_, i) => (
+                <img
+                  draggable={false}
+                  alt=""
+                  key={i}
+                  src={
+                    images[
+                      Math.min(
+                        images.length - 1,
+                        Math.floor(((v.head + (visible * i) / length) / total) * images.length),
+                      )
+                    ]
+                  }
+                />
+              ))}
+            </div>
+          )}
+          {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
+          <span className="clip-name">
+            {c.locked ? <Lock /> : c.group ? <Group /> : null}
+            {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : null}
+            {v !== c
+              ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
+              : c.kind === 'text'
+                ? c.text
+                : c.id}
+          </span>
+          {c.transition !== 'cut' && c.head < c.overlap && (
+            <span className="transition-label" title={c.transition}>
+              <Blend />
+            </span>
+          )}
+          <i data-edge="in" title="Trim start" />
+          <i data-edge="out" title={short ? 'Trim end including transition' : 'Trim end'} />
+          <button
+            tabIndex={-1}
+            aria-label={(muted ? 'Enable ' : 'Disable ') + c.id}
+            className="clip-toggle"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => toggleClip(c)}
+          >
+            {c.kind === 'audio' ? muted ? <VolumeX /> : <Volume2 /> : muted ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+        {!!c.keys.length && visible > 0 && (
+          <TimelineKeyframes
+            clip={c}
+            view={v}
+            visible={selectedClip?.id === c.id ? v.frames : visible}
+            selected={selectedClip?.id === c.id}
+            frame={frame}
+            frameWidth={px / count}
+            percent={percent}
+            scroller={scroller}
+            onSeek={(n, keys) => {
+              if (selectedClip?.id !== c.id) select(c.id)
+              if (!keys.some((key) => key.property === keyProperty)) setKeyProperty(keys[0].property)
+              go(n)
+            }}
+            onEdit={(keys) => editKeys(c, keys)}
+            error={error}
+          />
+        )}
+      </Fragment>
     )
   }
   function timeReadout(n: number) {
@@ -584,6 +635,37 @@ export function Tracks({
           <Maximize2 />
         </IconButton>
       </div>
+      {keyClip && (
+        <div className="timeline-key-tools" role="group" aria-label="Timeline keyframe tools">
+          <select
+            aria-label="Keyframe property"
+            value={channel}
+            onChange={(e) => setKeyProperty(e.currentTarget.value as Property)}
+          >
+            {keyProperties.map((property) => (
+              <option key={property} value={property}>
+                {keyframeLabels[property]}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            title={
+              keyClip.locked
+                ? 'Unlock the layer to add a keyframe'
+                : hasKey
+                  ? 'A keyframe is already set here'
+                  : 'Add a keyframe at the playhead'
+            }
+            disabled={!addKey}
+            data-key-present={hasKey || undefined}
+            onClick={addTimelineKey}
+          >
+            <DiamondPlus />
+            {hasKey ? 'Keyframe set' : 'Add keyframe'}
+          </button>
+        </div>
+      )}
       <div
         className="time-scroll"
         ref={scroller}

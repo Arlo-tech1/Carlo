@@ -200,6 +200,20 @@
 .ar-monitorbar button.ar-highlight {
   color: var(--violet);
 }
+.canvas-background {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.arlo .canvas-background input[type='color'] {
+  flex-shrink: 0;
+  width: 29px;
+  min-height: 27px;
+  padding: 2px;
+  cursor: pointer;
+}
 .ar-screen {
   background: #0b0b0e;
   display: grid;
@@ -1574,16 +1588,6 @@
   border-radius: 2px;
   background: #302747;
 }
-.key-notch {
-  position: absolute;
-  bottom: 4px;
-  transform: rotate(45deg);
-  width: 5px;
-  height: 5px;
-  background: #fff;
-  box-shadow: 0 0 4px #120921;
-  pointer-events: none;
-}
 .edit-block .clip-toggle {
   display: none;
   background: #0c0e17bc;
@@ -1803,6 +1807,9 @@
     font-size: 12px;
   }
   .editor .ar-monitorbar:has(.ar-highlight) span:first-of-type {
+    display: none;
+  }
+  .editor .ar-monitorbar:has(.canvas-background) .monitor-dimensions {
     display: none;
   }
   .editor .ar-monitorbar button:not(.ar-icon) {

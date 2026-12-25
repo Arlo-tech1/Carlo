@@ -1,6 +1,23 @@
-import type { Clip, Plan, Cue } from '../src/plan.ts'
-import { clamp } from '../src/plan.ts'
+import type { Clip, Plan, Cue, Property } from '../src/plan.ts'
+import { clamp, properties } from '../src/plan.ts'
 export type Lane = { type: 'Visual' | 'Overlay' | 'Text' | 'Audio' | 'Captions'; items: Clip[] }
+export function keyframeProperties(clip: Clip) {
+  return properties.filter((property) =>
+    property === 'volume' ? clip.kind === 'audio' || clip.kind === 'video' : clip.kind !== 'audio',
+  )
+}
+
+export function canAddKeyframe(clip: Clip, property: Property, at: number) {
+  return (
+    !clip.locked &&
+    clip.id !== 'Blank canvas' &&
+    at >= clip.head &&
+    at < clip.head + clip.frames &&
+    clip.keys.length < 10000 &&
+    !clip.keys.some((key) => key.property === property && key.at === at)
+  )
+}
+
 // Pack sequential clips together. Keep independent overlays in their own lanes.
 export function lanes(p: Plan): Lane[] {
   const rows: Lane[] = []

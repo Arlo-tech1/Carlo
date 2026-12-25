@@ -52,7 +52,7 @@ import {
   layer,
 } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
-import type { Settings, Plan, Clip } from '../src/plan.ts'
+import type { Settings, Plan, Clip, Property } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
 import { clock } from '../src/subtitles.ts'
 import { Monitor } from './Monitor.tsx'
@@ -131,6 +131,7 @@ export function Panel({
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
   const [selected, select] = useState(p.clips[0].id)
+  const [keyProperty, setKeyProperty] = useState<Property>('x')
   const [canvasClipboard, copyLayers] = useState<Clip[]>([])
   const [fontsOpen, showFonts] = useState(false)
   const fontTrigger = useRef<HTMLElement>(null)
@@ -1152,6 +1153,7 @@ export function Panel({
         </Library>
         <Monitor
           director={director}
+          setBackground={(background) => edit({ background, transparent: false })}
           selectedIds={picked.map((c) => c.id)}
           select={(id, add) => {
             if (id !== selected) inspectorScroll.current?.scrollTo({ top: 0 })
@@ -1456,6 +1458,8 @@ export function Panel({
                 picked={picked}
                 select={(id) => pick(id)}
                 openFonts={openFontPanel}
+                keyProperty={keyProperty}
+                setKeyProperty={setKeyProperty}
               />
             ) : (
               <Captions
@@ -1587,6 +1591,8 @@ export function Panel({
         ) : (
           <Tracks
             plan={p}
+            keyProperty={keyProperty}
+            setKeyProperty={setKeyProperty}
             frame={frame}
             go={go}
             edit={edit}

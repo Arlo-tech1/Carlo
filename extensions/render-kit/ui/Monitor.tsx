@@ -3,6 +3,9 @@ import type { LayerTool } from './CanvasToolbar.tsx'
 import { CanvasActionMenu } from './CanvasActionMenu.tsx'
 import type { CanvasAction } from './CanvasActionMenu.tsx'
 import { TitleMove } from './TitleMove.tsx'
+import { MotionPath, MotionTrace } from './MotionPath.tsx'
+import { isMotionLayer, motionPointKeys } from './motionPath.ts'
+import type { MotionPoint } from './motionPath.ts'
 import type { Director } from './director.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
@@ -23,13 +26,15 @@ import {
   Check,
   X,
   Lock,
+  Route,
+  Plus,
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
 import { duration, seconds, layer } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import { previewMove, snapCanvas } from './canvasSnap.ts'
-import type { Plan, Clip } from '../src/plan.ts'
+import type { Plan, Clip, Key } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
 type Props = {
@@ -46,6 +51,8 @@ type Props = {
   action: (op: CanvasAction) => void
   canPaste: boolean
   position: (c: Clip, members?: string[]) => void
+  updateMotionKeys: (id: string, keys: Key[]) => void
+  motionError: (message: string) => void
   movie?: Movie
   plan: Plan
   setBackground: (color: string) => void
@@ -81,6 +88,8 @@ export function Monitor({
   action,
   canPaste,
   position,
+  updateMotionKeys,
+  motionError,
 }: Props) {
   const [playing, play] = useState(false),
     [muted, mute] = useState(false),
@@ -125,6 +134,41 @@ export function Monitor({
     }
   }, [before, director])
   const [transform, setTransform] = useState(false)
+  const [showMotionPaths, setMotionPaths] = useState(!!p.motionGraphics)
+  const motionTools = !!director && !p.design
+  const editMotion = motionTools && showMotionPaths && !playing && !busy
+  const motionClip = editMotion
+    ? p.clips.find((clip) => clip.id === selected && isMotionLayer(clip))
+    : undefined
+  const previewPaths = editMotion
+    ? p.clips.filter(
+        (clip) =>
+          clip.id !== selected &&
+          isMotionLayer(clip) &&
+          frame >= clip.start &&
+          frame < clip.start + clip.frames &&
+          clip.keys.some((key) => key.property === 'x' || key.property === 'y'),
+      )
+    : []
+  const motionAt = motionClip ? frame - motionClip.start + motionClip.head : 0
+  const hasMotionPoint =
+    motionClip?.keys.some((key) => key.at === motionAt && key.property === 'x') &&
+    motionClip.keys.some((key) => key.at === motionAt && key.property === 'y')
+  const canAddMotion =
+    !!motionClip &&
+    !motionClip.locked &&
+    motionAt >= motionClip.head &&
+    motionAt < motionClip.head + motionClip.frames &&
+    !hasMotionPoint &&
+    motionClip.keys.length < 10000
+
+  function addMotionPoint() {
+    if (!motionClip || !canAddMotion) return
+    const { x, y } = layer(motionClip, frame)
+    const keys = motionPointKeys(motionClip, { at: motionAt, x, y })
+    if (keys) updateMotionKeys(motionClip.id, keys)
+    else motionError('This layer cannot store another motion keyframe.')
+  }
   const [editTextRequest, requestTextEdit] = useState(0)
   const [menu, setMenu] = useState<{ x: number; y: number; selection?: string }>()
   const more = useRef<HTMLButtonElement>(null)
@@ -337,6 +381,18 @@ export function Monitor({
     setMenu(undefined)
     if (restoreFocus) more.current?.focus()
   }
+  function previewMotion(point?: MotionPoint) {
+    if (!point || !motionClip) {
+      previewPosition(undefined)
+      director?.frame(current.current)
+      return
+    }
+    const atFrame = motionClip.start + point.at - motionClip.head
+    const { scale, rotation } = layer(motionClip, atFrame)
+    const { x, y } = point
+    previewPosition({ id: motionClip.id, x, y })
+    director?.frame(atFrame, director.canvas, { id: motionClip.id, x, y, scale, rotation })
+  }
   function closeLayerPicker() {
     showLayerPicker(false)
     overlapButton.current?.focus()
@@ -395,13 +451,29 @@ export function Monitor({
               <Move />
             </IconButton>
           )}
+          {motionTools && (
+            <button
+              type="button"
+              className="motion-path-toggle"
+              aria-label="Motion paths"
+              title="Show motion paths"
+              aria-pressed={showMotionPaths}
+              onClick={() => {
+                if (showMotionPaths) previewMotion()
+                setMotionPaths(!showMotionPaths)
+              }}
+            >
+              <Route />
+              <span>Motion paths</span>
+            </button>
+          )}
           <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
             <Scan />
           </IconButton>
           {director && <small className="canvas-tip">Click to select · Drag to move</small>}
         </div>
         <div
-          className="ar-screen"
+          className={'ar-screen' + (editMotion ? ' is-motion-editing' : '')}
           ref={area}
           onPointerDown={(event) => {
             if (event.target !== event.currentTarget) return
@@ -576,6 +648,24 @@ export function Monitor({
                     editRequest={editTextRequest}
                   />
                 ))}
+              {editMotion && (motionClip || previewPaths.length > 0) && (
+                <div className="motion-path-overlay">
+                  {previewPaths.map((clip) => (
+                    <MotionTrace key={clip.id} clip={clip} />
+                  ))}
+                  {motionClip && (
+                    <MotionPath
+                      key={motionClip.id}
+                      clip={motionClip}
+                      frame={frame}
+                      seek={go}
+                      commit={(keys) => updateMotionKeys(motionClip.id, keys)}
+                      preview={previewMotion}
+                      error={motionError}
+                    />
+                  )}
+                </div>
+              )}
               {guides && <div className="ar-guides" />}
             </div>
           ) : (
@@ -613,6 +703,25 @@ export function Monitor({
             </IconButton>
           </div>
           <div>
+            {motionTools && showMotionPaths && (
+              <button
+                type="button"
+                className="motion-add-point"
+                aria-label="Add motion point at playhead"
+                title={
+                  hasMotionPoint
+                    ? 'A motion point is already set here'
+                    : motionClip?.locked
+                      ? 'Unlock the layer to add a motion point'
+                      : 'Add a motion point at the playhead'
+                }
+                disabled={!canAddMotion}
+                onClick={addMotionPoint}
+              >
+                <Plus />
+                <span>Add point</span>
+              </button>
+            )}
             <IconButton
               label={muted ? 'Unmute preview' : 'Mute preview'}
               active={muted}

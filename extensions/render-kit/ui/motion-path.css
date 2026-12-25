@@ -1,0 +1,117 @@
+.editor .ar-screen.is-motion-editing:has(> .canvas-selection-bar) {
+  padding-block-start: 54px;
+}
+.editor .ar-screen.is-motion-editing .canvas-selection-bar {
+  top: 5px;
+  max-width: calc(100% - 12px);
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.editor .ar-screen.is-motion-editing .canvas-selection-bar > * {
+  flex-shrink: 0;
+}
+.motion-path-overlay,
+.motion-path-points,
+.motion-trace {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.motion-path-overlay {
+  z-index: 3;
+}
+.motion-trace {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #92e5ec;
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+}
+.motion-trace.is-selected {
+  stroke: #ffd986;
+  stroke-width: 2px;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+.motion-trace .motion-trace-shadow {
+  stroke: #151b26;
+  stroke-width: 4px;
+}
+.arlo .motion-path-overlay .motion-path-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.arlo .motion-path-point::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border: 2px solid #382a18;
+  box-shadow: 0 0 0 1px #fff;
+  border-radius: 50%;
+  background: #ffd986;
+}
+.arlo .motion-path-point:is([aria-current='time'], :focus-visible, :hover, [data-motion-drag]) {
+  z-index: 1;
+}
+.arlo .motion-path-point:is([aria-current='time'], :focus-visible, :hover, [data-motion-drag])::before {
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.arlo .motion-path-point[data-off-canvas]::before {
+  background: #382a18;
+  border-color: #ffd986;
+}
+.arlo .motion-path-point[data-motion-drag] {
+  z-index: 2;
+  cursor: grabbing;
+}
+.arlo .motion-path-point[title$='Layer locked'] {
+  cursor: pointer;
+}
+.editor .ar-monitorbar .motion-path-toggle,
+.editor .ar-transport .motion-add-point {
+  padding-inline: 5px;
+  gap: 4px;
+}
+.editor .ar-monitorbar .motion-path-toggle[aria-pressed='true'] {
+  background: #fff0d3;
+  color: #754b17;
+}
+.editor .motion-path-toggle svg,
+.editor .motion-add-point svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 1180px) {
+  .motion-path-toggle span,
+  .motion-add-point span {
+    display: none;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .motion-trace:not(.is-selected) {
+    display: none;
+  }
+  .arlo .motion-path-overlay .motion-path-point {
+    width: 38px;
+    height: 38px;
+  }
+}

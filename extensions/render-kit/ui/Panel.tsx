@@ -1154,6 +1154,10 @@ export function Panel({
         <Monitor
           director={director}
           setBackground={(background) => edit({ background, transparent: false })}
+          updateMotionKeys={(id, keys) =>
+            edit({ clips: p.clips.map((clip) => (clip.id === id ? { ...clip, keys } : clip)) })
+          }
+          motionError={error}
           selectedIds={picked.map((c) => c.id)}
           select={(id, add) => {
             if (id !== selected) inspectorScroll.current?.scrollTo({ top: 0 })

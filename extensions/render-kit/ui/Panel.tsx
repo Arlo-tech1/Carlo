@@ -13,6 +13,7 @@ import { backup, browserBuild, ingest, saveDraft } from './browserStorage.ts'
 import { preflight } from './preflight.ts'
 import { BackupNotice } from './BackupNotice.tsx'
 import { FontLibrary } from './FontLibrary.tsx'
+import type { Typeface } from './FontName.tsx'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
 import { extract } from './audioTools.ts'
@@ -132,6 +133,26 @@ export function Panel({
   const [selected, select] = useState(p.clips[0].id)
   const [canvasClipboard, copyLayers] = useState<Clip[]>([])
   const [fontsOpen, showFonts] = useState(false)
+  const fontTrigger = useRef<HTMLElement>(null)
+  const textLayer = p.clips.find((clip) => clip.id === selected && clip.kind === 'text')
+  function openFontPanel() {
+    if (fontsOpen) return
+    fontTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    toggle(false)
+    showFonts(true)
+  }
+  function closeFontPanel() {
+    showFonts(false)
+    fontTrigger.current?.focus({ preventScroll: true })
+  }
+  function openMediaPanel() {
+    if (fontsOpen) {
+      showFonts(false)
+      if (window.innerWidth <= 1000) toggle(true)
+      else showMedia(true)
+    } else if (window.innerWidth <= 1000) toggle(!drawer)
+    else showMedia(!mediaVisible)
+  }
   const [extra, multi] = useState<string[]>([])
   const [multiMode, multiple] = useState(false)
   const picked = selectedSet(p, selected, extra)
@@ -525,6 +546,10 @@ export function Panel({
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape' && fontsOpen) {
+        closeFontPanel()
+        return
+      }
       if (e.key === 'Escape') {
         toggle(false)
         multiple(false)
@@ -883,6 +908,18 @@ export function Panel({
     resize(n)
     localStorage.setItem('arlo-review-width', String(n))
   }
+  const projectFonts = fontsOpen
+    ? [
+        ...new Map<string, Typeface>(
+          p.clips
+            .filter((c) => c.kind === 'text')
+            .map((c) => [
+              c.fontFile ?? c.font ?? 'Inter',
+              { font: c.font ?? 'Inter', fontFile: c.fontFile, fontLabel: c.fontLabel },
+            ]),
+        ).values(),
+      ]
+    : []
   return (
     <div
       className={
@@ -890,20 +927,12 @@ export function Panel({
         (p.design ? ' design-mode' : '') +
         (p.transparent ? ' alpha' : '') +
         (drawer ? ' drawer-open' : '') +
+        (fontsOpen ? ' fonts-open' : '') +
         (mediaVisible ? '' : ' media-closed') +
         (inspectorVisible ? '' : ' inspector-closed')
       }
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
-      {fontsOpen && (
-        <FontLibrary
-          close={() => showFonts(false)}
-          useFont={(font) => {
-            updateCanvasLayer(font)
-            showFonts(false)
-          }}
-        />
-      )}
       <header inert={!!director && !!active}>
         <svg viewBox="0 0 36 32" width="31" height="29" aria-hidden="true">
           <path d="M1 30 16 2h7L9 30Z" fill="#0d9488" />
@@ -983,12 +1012,9 @@ export function Panel({
         <span className="ar-push" />
         <button
           className="panel-toggle"
-          aria-label={mediaVisible || drawer ? 'Hide media panel' : 'Show media panel'}
-          aria-pressed={mediaVisible || drawer}
-          onClick={() => {
-            if (window.innerWidth <= 1000) toggle(!drawer)
-            else showMedia(!mediaVisible)
-          }}
+          aria-label={!fontsOpen && (mediaVisible || drawer) ? 'Hide media panel' : 'Show media panel'}
+          aria-pressed={!fontsOpen && (mediaVisible || drawer)}
+          onClick={openMediaPanel}
         >
           <PanelLeft />
           <span>Media</span>
@@ -1082,6 +1108,21 @@ export function Panel({
         </button>
       </header>
       <main inert={!!director && !!active}>
+        {fontsOpen && (
+          <FontLibrary
+            activeFont={textLayer ? { ...textLayer, font: textLayer.font ?? 'Inter' } : undefined}
+            target={textLayer && !picked.some((clip) => clip.locked) ? textLayer.id : undefined}
+            projectFonts={projectFonts}
+            close={closeFontPanel}
+            useFont={(font) =>
+              updateCanvasLayer({
+                font: font.font,
+                fontFile: font.fontFile,
+                fontLabel: font.fontLabel,
+              })
+            }
+          />
+        )}
         <Library
           selected={selected}
           select={(c) => {
@@ -1118,7 +1159,7 @@ export function Panel({
           }}
           multiSelect={p.design && multiMode}
           openLayerTool={openCanvasTool}
-          openFonts={() => showFonts(true)}
+          openFonts={openFontPanel}
           updateLayer={updateCanvasLayer}
           replaceLayer={(file) => void replaceCanvasMedia(file)}
           replacingLayer={replacing}
@@ -1183,7 +1224,7 @@ export function Panel({
         />
         <aside ref={inspector}>
           <nav>
-            <button className="lib-toggle" onClick={() => toggle(!drawer)} aria-label="Media library">
+            <button className="lib-toggle" onClick={openMediaPanel} aria-label="Media library">
               <PanelLeft />
               Media
             </button>
@@ -1414,7 +1455,7 @@ export function Panel({
                 selected={selected}
                 picked={picked}
                 select={(id) => pick(id)}
-                openFonts={() => showFonts(true)}
+                openFonts={openFontPanel}
               />
             ) : (
               <Captions

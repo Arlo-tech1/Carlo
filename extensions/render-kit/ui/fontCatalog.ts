@@ -73,7 +73,7 @@ async function variableFaces(family: CatalogFamily): Promise<CatalogFace[]> {
   }
   return faces
 }
-export async function fontFaces(family: CatalogFamily) {
+async function requestFaces(family: CatalogFamily) {
   const response = await request(catalogUrl + '/' + encodeURIComponent(family.id))
   const { variants } = details.parse(await response.json())
   const result: CatalogFace[] = []
@@ -86,6 +86,26 @@ export async function fontFaces(family: CatalogFamily) {
     }
   }
   return result.length ? result : variableFaces(family)
+}
+const faceCache = new Map<string, Promise<CatalogFace[]>>()
+export function fontFaces(family: CatalogFamily) {
+  const cached = faceCache.get(family.id)
+  if (cached) return cached
+  if (faceCache.size >= 160) faceCache.delete(faceCache.keys().next().value!)
+  const request = requestFaces(family).catch((error) => {
+    if (faceCache.get(family.id) === request) faceCache.delete(family.id)
+    throw error
+  })
+  faceCache.set(family.id, request)
+  return request
+}
+export function defaultCatalogFace(family: CatalogFamily, faces: CatalogFace[]) {
+  return (
+    faces.find((v) => v.subset === family.defSubset && v.style === 'normal' && v.weight === 700) ??
+    faces.find((v) => v.subset === family.defSubset && v.style === 'normal' && v.weight === 400) ??
+    faces.find((v) => v.subset === family.defSubset) ??
+    faces[0]
+  )
 }
 export async function importCatalogFace(family: CatalogFamily, face: CatalogFace) {
   if (!trustedFile(face.url)) throw Error('This catalog font has an unsupported file URL.')

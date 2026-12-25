@@ -1,84 +1,100 @@
-.font-library {
-  width: min(680px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
+.editor.fonts-open .library {
+  display: none;
+}
+.editor .font-library {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   box-sizing: border-box;
-  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
   border: 1px solid #d5e3dd;
-  border-radius: 17px;
-  padding: clamp(13px, 3vw, 22px);
+  border-radius: 9px;
   background: #fff;
   color: #142522;
   font:
-    14px/1.4 Inter,
+    13px/1.4 Inter,
     system-ui,
     sans-serif;
 }
-.font-library::backdrop {
-  background: #14252275;
+@media (min-width: 1001px) {
+  .editor.fonts-open.media-closed main {
+    grid-template-columns: clamp(250px, 22.5vw, 360px) var(--gap) minmax(0, 1fr) var(--gap) min(
+        var(--sidebar),
+        29vw
+      );
+  }
+  .editor.fonts-open.media-closed.inspector-closed main {
+    grid-template-columns: clamp(250px, 22.5vw, 360px) var(--gap) minmax(0, 1fr) 0 0;
+  }
 }
-.font-library header,
-.font-library-tools {
+.font-panel-heading,
+.font-library .font-detail-title,
+.font-library .font-sources,
+.font-library .font-footer {
   display: flex;
   align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.font-panel-heading,
+.font-library .font-detail-title {
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
 }
-.font-library h2 {
+.font-panel-heading h2 {
   margin: 0;
+  font-size: 17px;
+  line-height: 1.2;
 }
-.font-library p {
-  margin: 10px 0;
-}
-.font-library [role='alert'] {
-  color: #912d36;
-}
-.font-library button {
+.editor .font-library button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   gap: 6px;
-  min-height: 38px;
+  min-height: 33px;
+  padding: 4px 8px;
   border: 1px solid #d6e7dd;
-  border-radius: 8px;
-  padding: 5px 9px;
+  border-radius: 7px;
   background: #fff;
   color: #234b35;
   font: inherit;
   cursor: pointer;
 }
-.font-library button:hover:not(:disabled),
-.font-library button[aria-pressed='true'] {
+.editor .font-library button:hover:not(:disabled),
+.editor .font-library button[aria-pressed='true'] {
   border-color: #78aa98;
   background: #e8f5ee;
 }
-.font-library button:disabled {
-  opacity: 0.6;
+.editor .font-library button:disabled {
+  opacity: 0.62;
   cursor: default;
 }
-.font-library-tools [role='group'] {
-  display: flex;
-  gap: 4px;
-}
-.font-search,
-.font-details {
+.font-library .font-search {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex: none;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid #d6e7dd;
-  border-radius: 8px;
-  margin-bottom: 10px;
-}
-.font-search input {
-  flex: 1;
   min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #cfe2d7;
+  border-radius: 7px;
+}
+.editor .font-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 27px;
+  padding: 0;
   border: 0;
-  background: transparent;
   color: inherit;
-  font: inherit;
+  background: transparent;
   font-size: 16px;
 }
 .font-search input:focus {
@@ -87,59 +103,137 @@
 .font-search:focus-within {
   border-color: #087466;
 }
-.font-details {
+.font-library .font-categories {
+  display: flex;
+  gap: 5px;
+  flex: none;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-bottom: 3px;
+}
+.editor .font-categories button {
+  white-space: nowrap;
+  min-height: 29px;
+  font-size: 12px;
+}
+.font-library .font-results {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.font-library .font-results p {
+  margin: 4px 0 10px;
+}
+.font-library [role='alert'] {
+  color: #912d36;
+}
+.font-library .font-details {
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid #c5dfd1;
+  border-radius: 8px;
+  margin-bottom: 10px;
   background: #f1faf5;
 }
-.font-details strong {
-  width: 100%;
-}
-.font-details label {
+.font-library .font-details label {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
-.font-details select {
-  max-width: 170px;
-  min-height: 35px;
+.editor .font-details select {
+  width: 100%;
+  min-height: 32px;
   border: 1px solid #c5dfd1;
   border-radius: 6px;
   background: #fff;
   color: #234b35;
   font: inherit;
 }
-.font-library .font-primary {
+.editor .font-library .font-primary {
   background: #087466;
   color: #fff;
-  align-self: end;
 }
-.font-library .font-primary:hover:not(:disabled) {
+.editor .font-library .font-primary:hover:not(:disabled) {
   background: #065d51;
   color: #fff;
 }
-.font-list {
+.font-library .font-section {
+  margin-bottom: 11px;
+}
+.font-library .font-section h3 {
+  margin: 4px 0;
+  font-size: 12px;
+  color: #426556;
+  font-weight: 680;
+}
+.font-library .font-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 2px;
   padding: 0;
-  margin: 0 0 10px;
+  margin: 0 0 5px;
   list-style: none;
 }
-.font-list button {
+.font-library .font-list li {
+  min-width: 0;
+}
+.editor .font-library .font-list li > button {
   justify-content: space-between;
-  gap: 5px;
   width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  border-color: transparent;
   text-align: left;
 }
-.font-list strong {
+.font-library .font-preview-name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.3;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.font-list small {
-  color: #48665d;
+.font-library .font-catalog-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
-@media (max-width: 490px) {
-  .font-list {
-    grid-template-columns: 1fr;
+.editor .font-library .font-list .font-variants {
+  min-height: 34px;
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.editor .font-library .font-more {
+  font-size: 12px;
+  min-height: 29px;
+}
+.font-library .font-footer {
+  border-top: 1px solid #e0ece5;
+  padding-top: 8px;
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .editor .font-library {
+    position: absolute;
+    inset: 5px auto 6px 5px;
+    width: min(300px, 36vw);
+    box-shadow: 0 8px 24px #12351d22;
+  }
+}
+@media (max-width: 760px) {
+  .editor .font-library {
+    position: fixed;
+    inset: auto auto max(8px, env(safe-area-inset-bottom)) 7px;
+    width: min(300px, calc(100vw - 60px));
+    height: min(62dvh, 550px);
+    max-height: calc(100dvh - 35px);
+    padding: 9px;
+    box-shadow: 0 8px 25px #12351d36;
   }
 }

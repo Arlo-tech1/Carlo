@@ -1,8 +1,9 @@
 import { Assistant } from './Assistant.tsx'
 import { Sparkles } from 'lucide-react'
 import { DesignRail } from './Design.tsx'
+import { shapeClip } from './design.ts'
 import { PenTool, Clapperboard } from 'lucide-react'
-import { checkLocks, selectedSet, uniqueLayerName } from './cut.ts'
+import { checkLocks, selectedSet, unique, uniqueLayerName } from './cut.ts'
 import { Library } from './Library.tsx'
 import { Tracks } from './Tracks.tsx'
 import { usePreviews } from './previews.ts'
@@ -11,6 +12,7 @@ import { splitCue } from './timeline.ts'
 import { backup, browserBuild, ingest, saveDraft } from './browserStorage.ts'
 import { preflight } from './preflight.ts'
 import { BackupNotice } from './BackupNotice.tsx'
+import { FontLibrary } from './FontLibrary.tsx'
 import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
 import { extract } from './audioTools.ts'
@@ -129,6 +131,7 @@ export function Panel({
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
   const [selected, select] = useState(p.clips[0].id)
   const [canvasClipboard, copyLayers] = useState<Clip[]>([])
+  const [fontsOpen, showFonts] = useState(false)
   const [extra, multi] = useState<string[]>([])
   const [multiMode, multiple] = useState(false)
   const picked = selectedSet(p, selected, extra)
@@ -153,7 +156,7 @@ export function Panel({
   }, [selected, p])
   const count = duration(p)
   const [frame, update] = useState(
-    p.design ? 0 : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
+    p.design || p.motionGraphics ? 0 : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
   )
   const [settings, setSettings] = useState<Settings>(() =>
     optionsSchema.parse({ to: count, format: p.design ? 'png' : formats[0] }),
@@ -892,6 +895,15 @@ export function Panel({
       }
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
+      {fontsOpen && (
+        <FontLibrary
+          close={() => showFonts(false)}
+          useFont={(font) => {
+            updateCanvasLayer(font)
+            showFonts(false)
+          }}
+        />
+      )}
       <header inert={!!director && !!active}>
         <svg viewBox="0 0 36 32" width="31" height="29" aria-hidden="true">
           <path d="M1 30 16 2h7L9 30Z" fill="#0d9488" />
@@ -1106,6 +1118,7 @@ export function Panel({
           }}
           multiSelect={p.design && multiMode}
           openLayerTool={openCanvasTool}
+          openFonts={() => showFonts(true)}
           updateLayer={updateCanvasLayer}
           replaceLayer={(file) => void replaceCanvasMedia(file)}
           replacingLayer={replacing}
@@ -1396,7 +1409,13 @@ export function Panel({
                 </section>
               </>
             ) : tab === 'Layers' ? (
-              <Layers {...props} selected={selected} picked={picked} select={(id) => pick(id)} />
+              <Layers
+                {...props}
+                selected={selected}
+                picked={picked}
+                select={(id) => pick(id)}
+                openFonts={() => showFonts(true)}
+              />
             ) : (
               <Captions
                 selected={selected}
@@ -1471,6 +1490,26 @@ export function Panel({
                     <Plus />
                     Add text
                   </button>
+                  {p.motionGraphics && !p.design && (
+                    <select
+                      aria-label="Add shape"
+                      value=""
+                      onChange={(event) => {
+                        const shape = event.target.value as Clip['shape']
+                        if (!shape) return
+                        const id = unique(p, shape)
+                        edit({ clips: shapeClip(p, id, shape, frame, Math.max(1, count - frame)) })
+                        pick(id)
+                      }}
+                    >
+                      <option value="" disabled>
+                        Add shape
+                      </option>
+                      <option value="rectangle">Rectangle</option>
+                      <option value="ellipse">Ellipse</option>
+                      <option value="triangle">Triangle</option>
+                    </select>
+                  )}
                   <span className="ar-push" />
                   <small>{p.clips.length} layers</small>
                 </>

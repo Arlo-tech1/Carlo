@@ -149,6 +149,7 @@ export const planSchema = z
       .strictObject({ num: z.int().min(1).max(240000), den: z.int().min(1).max(10000) })
       .refine((r) => r.num / r.den >= 1 && r.num / r.den <= 240, 'Invalid frame rate'),
     design: z.boolean().optional(),
+    motionGraphics: z.boolean().optional(),
     transparent: z.boolean().optional(),
     background: color.default('#101014'),
     clips: z.array(media).min(1).max(50000),

@@ -1,5 +1,15 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Clapperboard, Image, Layers, LogOut, Maximize, Upload, X } from 'lucide-react'
+import {
+  ArrowRight,
+  Clapperboard,
+  Diamond,
+  Image,
+  Layers,
+  LogOut,
+  Maximize,
+  Upload,
+  X,
+} from 'lucide-react'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 import type { Draft } from './browserStorage.ts'
@@ -8,6 +18,7 @@ import './project-home.css'
 
 const categories = [
   { id: 'video', name: 'Video', detail: 'Landscape, vertical, square', icon: Clapperboard },
+  { id: 'motion', name: 'Motion Graphics', detail: 'Animate text and layers', icon: Diamond },
   { id: 'design', name: 'Design', detail: 'Posts, stories, covers', icon: Layers },
   { id: 'photo', name: 'Photo', detail: 'A still image canvas', icon: Image },
   { id: 'custom', name: 'Custom size', detail: 'Set your own dimensions', icon: Maximize },
@@ -19,27 +30,55 @@ const sizes = [
   { name: 'Square', width: 1080, height: 1080 },
 ] as const
 
-function newCanvas(name: string, width: number, height: number, design: boolean, fps: number) {
+function newCanvas(
+  name: string,
+  width: number,
+  height: number,
+  design: boolean,
+  fps: number,
+  motion?: { seconds: number; animatedTitle: boolean },
+) {
+  const length = design ? 1 : fps * (motion?.seconds ?? 3)
+  const intro = Math.min(length - 1, Math.round(fps * 0.6))
   return parsePlan({
     schema: 'arlo.render/1',
-    name: name.trim() || (design ? 'Untitled design' : 'Untitled video'),
+    name:
+      name.trim() || (motion ? 'Untitled motion graphic' : design ? 'Untitled design' : 'Untitled video'),
     width,
     height,
     design,
+    ...(motion ? { motionGraphics: true } : {}),
     background: design ? '#ffffff' : '#101014',
     rate: { num: fps, den: 1 },
-    clips: [
-      {
-        id: 'Blank canvas',
-        kind: 'shape',
-        shape: 'rectangle',
-        w: 1,
-        h: 1,
-        hidden: true,
-        start: 0,
-        frames: design ? 1 : fps * 3,
-      },
-    ],
+    clips: motion?.animatedTitle
+      ? [
+          {
+            id: 'Animated title',
+            kind: 'text',
+            text: 'Your title',
+            start: 0,
+            frames: length,
+            size: Math.min(2000, Math.max(1, Math.round(Math.min(width, height) * 0.11))),
+            keys: [
+              { property: 'x', at: 0, value: 0.38, ease: 'out' },
+              { property: 'x', at: intro, value: 0.5, ease: 'linear' },
+              { property: 'opacity', at: 0, value: 0.2, ease: 'out' },
+              { property: 'opacity', at: intro, value: 1, ease: 'linear' },
+            ],
+          },
+        ]
+      : [
+          {
+            id: 'Blank canvas',
+            kind: 'shape',
+            shape: 'rectangle',
+            w: 1,
+            h: 1,
+            hidden: true,
+            start: 0,
+            frames: length,
+          },
+        ],
   })
 }
 
@@ -208,6 +247,7 @@ export function ProjectHome({
             const name = String(data.get('name') ?? '').trim()
             try {
               const size = sizes[preset]
+              const motion = category === 'motion' || data.get('mode') === 'motion'
               const plan =
                 category === 'design'
                   ? designPlan(templates[preset].id, name)
@@ -217,6 +257,12 @@ export function ProjectHome({
                       category === 'custom' ? Number(data.get('height')) : size.height,
                       category === 'photo' || data.get('mode') === 'design',
                       Number(data.get('fps') ?? 30),
+                      motion
+                        ? {
+                            seconds: Number(data.get('motionSeconds') ?? 5),
+                            animatedTitle: data.get('motionStarter') !== 'blank',
+                          }
+                        : undefined,
                     )
               dialog.current?.close()
               create(plan)
@@ -273,6 +319,7 @@ export function ProjectHome({
                 <select name="mode">
                   <option value="video">Video</option>
                   <option value="design">Design</option>
+                  <option value="motion">Motion Graphics</option>
                 </select>
               </label>
             </div>
@@ -299,7 +346,30 @@ export function ProjectHome({
               </div>
             </fieldset>
           )}
-          {(category === 'video' || category === 'custom') && (
+          {category === 'motion' && (
+            <div className="ch-motion-fields">
+              <label className="ch-field">
+                Start with
+                <select name="motionStarter">
+                  <option value="title">Animated title</option>
+                  <option value="blank">Blank timeline</option>
+                </select>
+              </label>
+              <label className="ch-field">
+                Duration (seconds)
+                <input
+                  type="number"
+                  name="motionSeconds"
+                  min={1}
+                  max={120}
+                  step={1}
+                  defaultValue={5}
+                  required
+                />
+              </label>
+            </div>
+          )}
+          {(category === 'video' || category === 'motion' || category === 'custom') && (
             <label className="ch-field">
               Frame rate
               <select name="fps" defaultValue={30}>

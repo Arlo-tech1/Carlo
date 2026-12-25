@@ -39,6 +39,7 @@ type Props = {
   select?: (id: string, add?: boolean) => void
   multiSelect?: boolean
   openLayerTool: (tool: LayerTool) => void
+  openFonts: () => void
   updateLayer: (patch: Partial<Clip>) => void
   replaceLayer: (file: File) => void
   replacingLayer: boolean
@@ -71,6 +72,7 @@ export function Monitor({
   select,
   multiSelect,
   openLayerTool,
+  openFonts,
   updateLayer,
   replaceLayer,
   replacingLayer,
@@ -341,7 +343,7 @@ export function Monitor({
     <div className="ar-work">
       <div className="ar-monitor">
         <div className="ar-monitorbar">
-          <h3>{p.design ? 'Canvas' : 'Player'}</h3>
+          <h3>{p.design ? 'Canvas' : p.motionGraphics ? 'Motion' : 'Player'}</h3>
           <span>
             {director
               ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
@@ -397,6 +399,8 @@ export function Monitor({
           {director && (activeLayer || canPaste || overlapping.length > 1) && !playing && !busy && (
             <CanvasToolbar
               clip={activeLayer}
+              motionGraphics={p.motionGraphics && !p.design}
+              openFonts={openFonts}
               locked={selectionLocked}
               overlaps={overlapping.length}
               overlapId={pickerId}

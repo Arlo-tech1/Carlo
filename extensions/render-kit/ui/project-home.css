@@ -114,6 +114,18 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
+.ch-presets {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ch-motion {
+  background: #f5e5ef;
+  color: #823a6c;
+}
+.ch-motion-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
 .ch-preset,
 .ch-draft {
   min-width: 0;
@@ -326,6 +338,11 @@
 }
 .ch-primary:hover {
   background: #065d51;
+}
+@media (min-width: 701px) and (max-width: 860px) {
+  .ch-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 700px) {
   .ch-presets,

@@ -1,0 +1,145 @@
+.font-library {
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid #d5e3dd;
+  border-radius: 17px;
+  padding: clamp(13px, 3vw, 22px);
+  background: #fff;
+  color: #142522;
+  font:
+    14px/1.4 Inter,
+    system-ui,
+    sans-serif;
+}
+.font-library::backdrop {
+  background: #14252275;
+}
+.font-library header,
+.font-library-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.font-library h2 {
+  margin: 0;
+}
+.font-library p {
+  margin: 10px 0;
+}
+.font-library [role='alert'] {
+  color: #912d36;
+}
+.font-library button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border: 1px solid #d6e7dd;
+  border-radius: 8px;
+  padding: 5px 9px;
+  background: #fff;
+  color: #234b35;
+  font: inherit;
+  cursor: pointer;
+}
+.font-library button:hover:not(:disabled),
+.font-library button[aria-pressed='true'] {
+  border-color: #78aa98;
+  background: #e8f5ee;
+}
+.font-library button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.font-library-tools [role='group'] {
+  display: flex;
+  gap: 4px;
+}
+.font-search,
+.font-details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #d6e7dd;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.font-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.font-search input:focus {
+  outline: none;
+}
+.font-search:focus-within {
+  border-color: #087466;
+}
+.font-details {
+  background: #f1faf5;
+}
+.font-details strong {
+  width: 100%;
+}
+.font-details label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.font-details select {
+  max-width: 170px;
+  min-height: 35px;
+  border: 1px solid #c5dfd1;
+  border-radius: 6px;
+  background: #fff;
+  color: #234b35;
+  font: inherit;
+}
+.font-library .font-primary {
+  background: #087466;
+  color: #fff;
+  align-self: end;
+}
+.font-library .font-primary:hover:not(:disabled) {
+  background: #065d51;
+  color: #fff;
+}
+.font-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 0 0 10px;
+  list-style: none;
+}
+.font-list button {
+  justify-content: space-between;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+}
+.font-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-list small {
+  color: #48665d;
+}
+@media (max-width: 490px) {
+  .font-list {
+    grid-template-columns: 1fr;
+  }
+}

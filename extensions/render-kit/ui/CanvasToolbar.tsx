@@ -1,13 +1,14 @@
 import { useRef } from 'react'
-import { Clock3, Crop, Ellipsis, Layers, Replace, SlidersHorizontal, Type } from 'lucide-react'
+import { Clock3, Crop, Diamond, Ellipsis, Layers, Replace, SlidersHorizontal, Type } from 'lucide-react'
 import type { Clip } from '../src/plan.ts'
 import { Field } from './Controls.tsx'
-import { typefaces } from './TypeTools.tsx'
 
-export type LayerTool = 'position' | 'crop' | 'timing'
+export type LayerTool = 'position' | 'crop' | 'timing' | 'keyframes'
 
 type Props = {
   clip?: Clip
+  motionGraphics?: boolean
+  openFonts: () => void
   locked: boolean
   overlaps: number
   overlapId: string
@@ -26,6 +27,8 @@ type Props = {
 
 export function CanvasToolbar({
   clip,
+  motionGraphics,
+  openFonts,
   locked,
   overlaps,
   overlapId,
@@ -56,22 +59,15 @@ export function CanvasToolbar({
           >
             <Type /> Edit
           </button>
-          <select
-            aria-label="Canvas typeface"
-            title="Typeface"
+          <button
+            type="button"
+            aria-label="Browse and import fonts"
+            title={clip.fontLabel ?? clip.font ?? 'Inter'}
             disabled={locked}
-            value={clip.font ?? 'Inter'}
-            onChange={(event) =>
-              update({ font: event.target.value, fontFile: undefined, fontLabel: undefined })
-            }
+            onClick={openFonts}
           >
-            {typefaces.map((font) => (
-              <option key={font}>{font}</option>
-            ))}
-            {clip.font && !typefaces.includes(clip.font) && (
-              <option value={clip.font}>{clip.fontLabel || clip.font}</option>
-            )}
-          </select>
+            Fonts
+          </button>
           <div className="canvas-number">
             <Field
               key={clip.id}
@@ -155,6 +151,16 @@ export function CanvasToolbar({
           onClick={() => openTool('position')}
         >
           <SlidersHorizontal /> <span>Position</span>
+        </button>
+      )}
+      {motionGraphics && clip && (
+        <button
+          type="button"
+          title="Open keyframes"
+          aria-label="Animate layer"
+          onClick={() => openTool('keyframes')}
+        >
+          <Diamond /> <span>Animate</span>
         </button>
       )}
       {overlaps > 1 && (

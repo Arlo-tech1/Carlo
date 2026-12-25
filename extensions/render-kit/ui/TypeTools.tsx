@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { download, Select } from './Controls.tsx'
-import { browserBuild, storeFont } from './browserStorage.ts'
+import { browserBuild } from './browserStorage.ts'
 import type { Clip } from '../src/plan.ts'
 import { z } from 'zod'
 import { animations } from '../src/plan.ts'
@@ -28,15 +28,16 @@ export function TypeTools({
   c,
   update,
   error,
+  openFonts,
 }: {
   c: Clip
   update: (patch: Partial<Clip>) => void
   error: (msg: string) => void
+  openFonts: () => void
 }) {
   const [list, save] = useState(readPresets)
   const [name, setName] = useState('')
   const presetFile = useRef<HTMLInputElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
   function write(next: Preset[]) {
     try {
       localStorage.setItem(key, JSON.stringify(next))
@@ -58,25 +59,9 @@ export function TypeTools({
               if (font !== c.font) update({ font, fontFile: undefined, fontLabel: undefined })
             }}
           />
-          <button onClick={() => picker.current?.click()}>Import font</button>
-          <input
-            hidden
-            aria-label="Font file"
-            type="file"
-            ref={picker}
-            accept=".woff,.woff2,.otf,.ttf"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              try {
-                const patch = await storeFont(file)
-                if (picker.current) update(patch)
-              } catch {
-                error('Use a valid TTF, OTF, WOFF or WOFF2 file under 8 MB.')
-              }
-            }}
-          />
+          <button type="button" disabled={c.locked} onClick={openFonts}>
+            Browse and import fonts
+          </button>
         </div>
       )}
       <details className="tool-options">

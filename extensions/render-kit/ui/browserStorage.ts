@@ -245,7 +245,7 @@ export async function restore(file: File) {
     if (c.src) c.src = names.get(c.src) ?? c.src
     if (c.fontFile) {
       c.fontFile = names.get(c.fontFile) ?? c.fontFile
-      c.font = 'Arlo' + c.fontFile.replace(/[^a-zA-Z0-9]/g, '')
+      c.font = fontFamily(c.fontFile)
     }
   }
   p.name = p.name.slice(0, 185) + ' (restored)'
@@ -257,41 +257,105 @@ export async function restore(file: File) {
     tx.onabort = () => reject(tx.error)
     tx.oncomplete = () => resolve()
     for (const [key, blob] of assets) s.add(blob, 'asset/' + key)
+    for (const c of p.clips) {
+      if (c.fontFile && c.font && assets.has(c.fontFile)) {
+        const face: SavedFont = {
+          font: c.font,
+          fontFile: c.fontFile,
+          fontLabel: c.fontLabel ?? 'Restored font',
+        }
+        s.put(face, 'font-library/' + c.fontFile)
+      }
+    }
     s.add(p, 'plan/' + id)
     s.add({ updatedAt: Date.now() }, 'details/' + id)
   })
   return { id, plan: p }
 }
+export type SavedFont = { font: string; fontFile: string; fontLabel: string }
 const loaded = new Map<string, Promise<void>>()
+const fontExtensions = /\.(otf|ttf|woff2?)$/i
+export const maxFontBytes = 8 * 1024 * 1024
+
+function fontFamily(src: string) {
+  return 'Arlo' + src.replace(/[^a-zA-Z0-9]/g, '')
+}
 export async function loadFont(c: { fontFile?: string; font?: string }) {
   if (!c.fontFile || !c.font) return
   const src = c.fontFile
-  const existing = loaded.get(src)
-  if (existing) return existing
   const family = c.font
+  const key = src + ':' + family
+  const existing = loaded.get(key)
+  if (existing) return existing
   const request = (async () => {
     const url = await address(src)
     const face = new FontFace(family, 'url(' + url + ')', { weight: '900' })
     await face.load()
     document.fonts.add(face)
   })()
-  loaded.set(src, request)
+  loaded.set(key, request)
   try {
     await request
   } catch (e) {
-    loaded.delete(src)
+    loaded.delete(key)
     throw e
   }
 }
-export async function storeFont(f: File) {
-  if (f.size > 8 * 1024 * 1024 || !/[.](otf|ttf|woff2?)$/i.test(f.name)) throw Error('Unsupported font')
-  const fontFile = 'font-' + crypto.randomUUID() + '.' + f.name.split('.').at(-1)
-  const font = 'Arlo' + crypto.randomUUID().replaceAll('-', '')
-  const fontLabel = f.name.slice(0, 140)
+
+export async function savedFonts() {
+  const db = await database()
+  return new Promise<SavedFont[]>((resolve, reject) => {
+    const tx = db.transaction('files')
+    const files = tx.objectStore('files')
+    const fonts = new Map<string, SavedFont>()
+    const indexed = files.getAll(IDBKeyRange.bound('font-library/', 'font-library/\uffff'))
+    indexed.onsuccess = () => {
+      for (const font of indexed.result as SavedFont[]) fonts.set(font.fontFile, font)
+    }
+    // Fonts imported before the library existed used this asset prefix.
+    const legacy = files.openKeyCursor(IDBKeyRange.bound('asset/font-', 'asset/font-\uffff'))
+    legacy.onsuccess = () => {
+      const cursor = legacy.result
+      if (!cursor) return
+      const fontFile = String(cursor.key).slice(6)
+      if (!fonts.has(fontFile) && fontExtensions.test(fontFile)) {
+        const asset = files.get(cursor.key)
+        asset.onsuccess = () =>
+          fonts.set(fontFile, {
+            font: fontFamily(fontFile),
+            fontFile,
+            fontLabel: asset.result instanceof File ? asset.result.name.slice(0, 140) : 'Imported font',
+          })
+      }
+      cursor.continue()
+    }
+    tx.onabort = () => reject(tx.error ?? Error('Could not open the font library.'))
+    tx.oncomplete = () =>
+      resolve([...fonts.values()].sort((a, b) => a.fontLabel.localeCompare(b.fontLabel)))
+  })
+}
+export function cachedCatalogFont(url: string) {
+  return store<SavedFont>('font-source/' + url)
+}
+export async function storeFont(f: File, options?: { label?: string; source?: string }) {
+  const extension = fontExtensions.exec(f.name)?.[1]?.toLowerCase()
+  if (!extension || !f.size || f.size > maxFontBytes)
+    throw Error('Use a TTF, OTF, WOFF or WOFF2 file up to 8 MB.')
+  const fontFile = 'font-' + crypto.randomUUID() + '.' + extension
+  const font = fontFamily(fontFile)
+  const fontLabel = (options?.label?.trim() || f.name).slice(0, 140)
   const face = new FontFace(font, await f.arrayBuffer(), { weight: '900' })
   await face.load()
-  await store('asset/' + fontFile, f)
-  document.fonts.add(face)
-  loaded.set(fontFile, Promise.resolve())
-  return { font, fontFile, fontLabel }
+  const saved = { font, fontFile, fontLabel }
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite')
+    const files = tx.objectStore('files')
+    files.add(f, 'asset/' + fontFile)
+    files.add(saved, 'font-library/' + fontFile)
+    if (options?.source) files.put(saved, 'font-source/' + options.source)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error ?? Error('Could not save the font.'))
+  })
+  return saved
 }

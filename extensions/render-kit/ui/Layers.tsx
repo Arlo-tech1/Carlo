@@ -42,7 +42,8 @@ export function Layers({
   picked,
   select,
   error,
-}: Inspector & { selected: string; picked: Clip[]; select: (s: string) => void }) {
+  openFonts,
+}: Inspector & { selected: string; picked: Clip[]; select: (s: string) => void; openFonts: () => void }) {
   const [prop, property] = useState<Property>('x')
   const i = Math.max(
     0,
@@ -157,8 +158,84 @@ export function Layers({
     select(id)
     if (frame < clip.start || frame >= clip.start + clip.frames) seek(clip.start)
   }
+  const keyframes = (
+    <section data-layer-tool="keyframes" aria-label="Keyframes">
+      <h3>
+        <Diamond size={14} /> Keyframes
+      </h3>
+      <div className="ar-row">
+        <Select label="Property" choices={allowed} value={channel} set={property} />
+        <button
+          disabled={c.locked || c.id === 'Blank canvas' || !inside || sorted.some((k) => k.at === at)}
+          onClick={() =>
+            update({
+              keys: [
+                ...c.keys,
+                { property: channel, at, value: channels(c)(channel, at), ease: 'linear' },
+              ],
+            })
+          }
+        >
+          <Plus /> Add key
+        </button>
+      </div>
+      {!!sorted.length && (
+        <div className="ar-row">
+          {[-1, 1].map((direction) => {
+            const key = (direction < 0 ? sorted.toReversed() : sorted).find(
+              (k) => (k.at - at) * direction > 0 && k.at >= c.head && k.at < c.head + c.frames,
+            )
+            return (
+              <button
+                key={direction}
+                disabled={!key}
+                onClick={() => key && seek(c.start + key.at - c.head)}
+              >
+                {direction < 0 ? 'Previous key' : 'Next key'}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {c.id === 'Blank canvas' && <small>Add a layer to start animating.</small>}
+      <KeyGraph clip={c} keys={sorted} update={update} limits={limits[channel]} seek={seek} />
+      <small>Keys override the base value. Time starts at the original, untrimmed layer edge.</small>
+      {sorted.map((k) => {
+        const idx = c.keys.indexOf(k)
+        return (
+          <div className="ar-row" key={k.at}>
+            <button
+              className="ar-time"
+              disabled={k.at < c.head || k.at >= c.head + c.frames}
+              onClick={() => seek(c.start + k.at - c.head)}
+            >
+              {k.at}f
+            </button>
+            <Field
+              label="Value"
+              value={k.value}
+              min={limits[channel][0]}
+              max={limits[channel][1]}
+              step={0.01}
+              set={(value) => update({ keys: c.keys.with(idx, { ...k, value }) })}
+            />
+            <Select
+              label="Easing"
+              choices={easings}
+              value={k.ease}
+              set={(ease) => update({ keys: c.keys.with(idx, { ...k, ease }) })}
+            />
+            <IconButton label="Delete key" click={() => update({ keys: c.keys.toSpliced(idx, 1) })}>
+              <Trash2 />
+            </IconButton>
+          </div>
+        )
+      })}
+    </section>
+  )
   return (
     <>
+      {p.motionGraphics && !p.design && keyframes}
       <section>
         <Select
           label="Selected layer"
@@ -243,7 +320,7 @@ export function Layers({
                 set={(lineHeight) => update({ lineHeight })}
               />
             </div>
-            <TypeTools key={c.id} c={c} update={update} error={error} />
+            <TypeTools key={c.id} c={c} update={update} error={error} openFonts={openFonts} />
             <textarea
               aria-label="Title text"
               value={c.text}
@@ -448,78 +525,7 @@ export function Layers({
           </div>
         </details>
       </section>
-      <section>
-        <h3>
-          <Diamond size={14} /> Keyframes
-        </h3>
-        <div className="ar-row">
-          <Select label="Property" choices={allowed} value={channel} set={property} />
-          <button
-            disabled={!inside || sorted.some((k) => k.at === at)}
-            onClick={() =>
-              update({
-                keys: [
-                  ...c.keys,
-                  { property: channel, at, value: channels(c)(channel, at), ease: 'linear' },
-                ],
-              })
-            }
-          >
-            <Plus /> Add key
-          </button>
-        </div>
-        {!!sorted.length && (
-          <div className="ar-row">
-            {[-1, 1].map((direction) => {
-              const key = (direction < 0 ? sorted.toReversed() : sorted).find(
-                (k) => (k.at - at) * direction > 0 && k.at >= c.head && k.at < c.head + c.frames,
-              )
-              return (
-                <button
-                  key={direction}
-                  disabled={!key}
-                  onClick={() => key && seek(c.start + key.at - c.head)}
-                >
-                  {direction < 0 ? 'Previous key' : 'Next key'}
-                </button>
-              )
-            })}
-          </div>
-        )}
-        <KeyGraph clip={c} keys={sorted} update={update} limits={limits[channel]} seek={seek} />
-        <small>Keys override the base value. Time starts at the original, untrimmed layer edge.</small>
-        {sorted.map((k) => {
-          const idx = c.keys.indexOf(k)
-          return (
-            <div className="ar-row" key={k.at}>
-              <button
-                className="ar-time"
-                disabled={k.at < c.head || k.at >= c.head + c.frames}
-                onClick={() => seek(c.start + k.at - c.head)}
-              >
-                {k.at}f
-              </button>
-              <Field
-                label="Value"
-                value={k.value}
-                min={limits[channel][0]}
-                max={limits[channel][1]}
-                step={0.01}
-                set={(value) => update({ keys: c.keys.with(idx, { ...k, value }) })}
-              />
-              <Select
-                label="Easing"
-                choices={easings}
-                value={k.ease}
-                set={(ease) => update({ keys: c.keys.with(idx, { ...k, ease }) })}
-              />
-              <IconButton label="Delete key" click={() => update({ keys: c.keys.toSpliced(idx, 1) })}>
-                <Trash2 />
-              </IconButton>
-            </div>
-          )
-        })}
-      </section>
+      {(!p.motionGraphics || p.design) && keyframes}
     </>
   )
 }

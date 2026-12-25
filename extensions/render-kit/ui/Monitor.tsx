@@ -1,3 +1,4 @@
+import { compositionEditorPlan } from './compositions.ts'
 import { CanvasToolbar } from './CanvasToolbar.tsx'
 import type { LayerTool } from './CanvasToolbar.tsx'
 import { CanvasActionMenu } from './CanvasActionMenu.tsx'
@@ -7,7 +8,7 @@ import { MotionPath, MotionTrace } from './MotionPath.tsx'
 import { isMotionLayer, motionPointKeys } from './motionPath.ts'
 import type { MotionPoint } from './motionPath.ts'
 import type { Director } from './director.ts'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
 import { selectedSet } from './cut.ts'
 import {
@@ -39,6 +40,7 @@ import type { Plan, Clip, Key } from '../src/plan.ts'
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
 type Props = {
   director?: Director
+  openComposition?: string
   selected?: string
   selectedIds?: string[]
   select?: (id: string, add?: boolean) => void
@@ -66,6 +68,7 @@ type Props = {
 }
 export function Monitor({
   director,
+  openComposition,
   movie,
   plan: p,
   setBackground,
@@ -124,6 +127,10 @@ export function Monitor({
   }, [layerPicker])
   const overlapping = overlap?.frame === frame && overlap.plan === p ? overlap.ids : []
   const count = duration(p)
+  const renderPlan = useMemo(
+    () => (openComposition ? compositionEditorPlan(p, openComposition) : p),
+    [p, openComposition],
+  )
   const [draftQuality, setDraftQuality] = useState(false)
   const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
   const [before, compare] = useState(false)
@@ -144,6 +151,7 @@ export function Monitor({
     ? p.clips.filter(
         (clip) =>
           clip.id !== selected &&
+          clip.sceneParent === openComposition &&
           isMotionLayer(clip) &&
           frame >= clip.start &&
           frame < clip.start + clip.frames &&
@@ -207,8 +215,8 @@ export function Monitor({
     director.onError = fail
     director.onFrame = update
     director.onDraw = () => director.frame(current.current)
-    void director.setPlan(p, current.current)
-  }, [director, p, update])
+    void director.setPlan(renderPlan, current.current)
+  }, [director, renderPlan, update])
   useEffect(() => {
     if (director && !director.playing && !busy) director.frame(frame)
   }, [director, frame, playing, busy, previewScale])
@@ -245,13 +253,21 @@ export function Monitor({
   }, [playing, p.rate, count, playback, update])
   function layersAt(event: MouseEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
-    return (
+    const hits =
       director?.hitTests(
         frame,
         (event.clientX - rect.left) / rect.width,
         (event.clientY - rect.top) / rect.height,
       ) ?? []
-    )
+    return [
+      ...new Set(
+        hits.flatMap((id) => {
+          const owner = p.clips.find((clip) => clip.id === id)?.sceneParent
+          if (openComposition) return owner === openComposition ? [id] : []
+          return owner ? [p.clips.find((clip) => clip.scene === owner)?.id ?? id] : [id]
+        }),
+      ),
+    ]
   }
   function rememberLayers(ids: string[]) {
     setOverlap(ids.length > 1 ? { ids, frame, plan: p } : undefined)

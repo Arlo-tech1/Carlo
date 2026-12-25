@@ -1,5 +1,6 @@
 import type { SKRSContext2D, Canvas } from '@napi-rs/canvas'
-import type { Layer, Plan, Cue } from './plan.ts'
+import { clamp } from './plan.ts'
+import type { Clip, Layer, Plan, Cue } from './plan.ts'
 type Context = SKRSContext2D | CanvasRenderingContext2D
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' })
 const letters = (s: string) => Array.from(graphemes.segment(s), (v) => v.segment)
@@ -48,6 +49,8 @@ function type(
   accent = '#ffd95a',
   lineHeight = 1.24,
   align: 'left' | 'center' | 'right' = 'center',
+  stagger?: Clip['stagger'],
+  at = 0,
 ) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -79,6 +82,34 @@ function type(
   let index = 0
   lines.forEach((line, i) => {
     const y = (i - (lines.length - 1) / 2) * leading
+    if (stagger) {
+      const width = ctx.measureText(line).width
+      const left =
+        align === 'left' ? -blockWidth / 2 : align === 'right' ? blockWidth / 2 - width : -width / 2
+      const units =
+        stagger.unit === 'line'
+          ? [{ text: line, offset: 0 }]
+          : stagger.unit === 'word'
+            ? Array.from(line.matchAll(/\S+/g), (m) => ({ text: m[0], offset: m.index }))
+            : Array.from(graphemes.segment(line), ({ segment, index }) => ({
+                text: segment,
+                offset: index,
+              })).filter((u) => u.text.trim())
+      ctx.textAlign = 'left'
+      const alpha = ctx.globalAlpha
+      for (const unit of units) {
+        const t = clamp((at - index++ * stagger.delay) / stagger.duration)
+        if (!t) continue
+        ctx.globalAlpha = alpha * t
+        ctx.fillText(
+          unit.text,
+          left + ctx.measureText(line.slice(0, unit.offset)).width,
+          y + (1 - t) ** 3 * size * stagger.distance,
+        )
+      }
+      ctx.globalAlpha = alpha
+      return
+    }
     if (active < 0) {
       ctx.textAlign = align
       ctx.fillText(
@@ -103,10 +134,10 @@ function title(ctx: Context, l: Layer, p: Plan) {
     e = 1 - (1 - t) ** 3
   let text = c.text!,
     spacing = c.tracking
-  if (c.animation === 'typewriter') {
+  if (!c.stagger && c.animation === 'typewriter') {
     const glyphs = letters(text)
     text = glyphs.slice(0, Math.ceil(t * glyphs.length)).join('')
-  } else if (c.animation !== 'none') {
+  } else if (!c.stagger && c.animation !== 'none') {
     ctx.globalAlpha *= Math.min(1, t * 2)
     if (c.animation === 'rise') ctx.translate(0, (1 - e) * c.size)
     if (c.animation === 'slide') ctx.translate(-(1 - e) * p.width * 0.25, 0)
@@ -134,6 +165,8 @@ function title(ctx: Context, l: Layer, p: Plan) {
     undefined,
     c.lineHeight,
     c.align,
+    c.stagger,
+    l.at,
   )
 }
 function entrance(ctx: Context, l: Layer, w: number, h: number) {
@@ -174,22 +207,94 @@ function entrance(ctx: Context, l: Layer, w: number, h: number) {
     }
   }
 }
-export function draw(
-  ctx: Context,
-  l: Layer,
-  p: Plan,
-  source?: Canvas | HTMLCanvasElement | HTMLVideoElement | HTMLImageElement,
-) {
+const maskBuffers = new WeakMap<Context, [Context, Context]>()
+function scratch(ctx: Context): Context {
+  const { width, height } = ctx.canvas
+  if ('ownerDocument' in ctx.canvas) {
+    const canvas = ctx.canvas.ownerDocument.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    return canvas.getContext('2d')!
+  }
+  if (typeof OffscreenCanvas !== 'undefined' && ctx.canvas instanceof OffscreenCanvas)
+    return new OffscreenCanvas(width, height).getContext('2d') as unknown as Context
+  const Ctor = ctx.canvas.constructor as new (w: number, h: number) => Canvas
+  return new Ctor(width, height).getContext('2d')
+}
+function drawSurface(ctx: Context, image: Context['canvas']) {
+  if ('toBuffer' in image) (ctx as SKRSContext2D).drawImage(image, 0, 0)
+  else (ctx as CanvasRenderingContext2D).drawImage(image, 0, 0)
+}
+function maskShape(ctx: Context, l: Layer, p: Plan) {
+  const width = l.maskWidth * p.width,
+    height = l.maskHeight * p.height
+  const x = (l.maskX - 0.5) * p.width,
+    y = (l.maskY - 0.5) * p.height
+  ctx.beginPath()
+  if (l.clip.motionMask === 'ellipse') ctx.ellipse(x, y, width / 2, height / 2, 0, 0, 2 * Math.PI)
+  else ctx.rect(x - width / 2, y - height / 2, width, height)
+}
+function enterLayer(ctx: Context, l: Layer, p: Plan) {
+  entrance(ctx, l, p.width, p.height)
+  ctx.translate(l.x * p.width, l.y * p.height)
+  ctx.rotate((l.rotation * Math.PI) / 180)
+  const scale = l.scale * (l.clip.transition === 'zoom' ? 1 + (1 - l.transition) * 0.32 : 1)
+  ctx.scale(scale, scale)
+}
+type Source = Canvas | HTMLCanvasElement | HTMLVideoElement | HTMLImageElement
+export function draw(ctx: Context, l: Layer, p: Plan, source?: Source) {
+  if (l.clip.scene || l.opacity <= 0 || l.transition === 0) return
+  if (!l.clip.motionMask || l.maskFeather <= 0) return drawLayer(ctx, l, p, source)
+  let buffers = maskBuffers.get(ctx)
+  if (
+    !buffers ||
+    buffers[0].canvas.width !== ctx.canvas.width ||
+    buffers[0].canvas.height !== ctx.canvas.height
+  ) {
+    buffers = [scratch(ctx), scratch(ctx)]
+    maskBuffers.set(ctx, buffers)
+  }
+  const [pixels, alpha] = buffers
+  const matrix = ctx.getTransform()
+  for (const target of buffers) {
+    target.resetTransform()
+    target.clearRect(0, 0, target.canvas.width, target.canvas.height)
+    target.setTransform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
+  }
+  drawLayer(pixels, l, p, source, true)
+  alpha.save()
+  enterLayer(alpha, l, p)
+  alpha.globalAlpha = 1
+  alpha.fillStyle = '#fff'
+  alpha.filter =
+    'blur(' +
+    (l.maskFeather * Math.min(p.width, p.height) * Math.hypot(matrix.a, matrix.b) * l.scale) / 2 +
+    'px)'
+  maskShape(alpha, l, p)
+  alpha.fill()
+  alpha.restore()
+  pixels.save()
+  pixels.resetTransform()
+  pixels.globalCompositeOperation = 'destination-in'
+  drawSurface(pixels, alpha.canvas)
+  pixels.restore()
+  ctx.save()
+  ctx.resetTransform()
+  if (l.clip.blend) ctx.globalCompositeOperation = l.clip.blend
+  drawSurface(ctx, pixels.canvas)
+  ctx.restore()
+}
+function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering = false) {
   const c = l.clip
   if (l.opacity <= 0 || l.transition === 0) return
   ctx.save()
   ctx.globalAlpha = l.opacity
-  if (c.blend) ctx.globalCompositeOperation = c.blend
-  entrance(ctx, l, p.width, p.height)
-  ctx.translate(l.x * p.width, l.y * p.height)
-  ctx.rotate((l.rotation * Math.PI) / 180)
-  const scale = l.scale * (c.transition === 'zoom' ? 1 + (1 - l.transition) * 0.32 : 1)
-  ctx.scale(scale, scale)
+  if (c.blend && !feathering) ctx.globalCompositeOperation = c.blend
+  enterLayer(ctx, l, p)
+  if (c.motionMask && !feathering) {
+    maskShape(ctx, l, p)
+    ctx.clip()
+  }
   if (c.kind === 'text') title(ctx, l, p)
   else if (c.kind === 'shape') {
     const w = c.w!,

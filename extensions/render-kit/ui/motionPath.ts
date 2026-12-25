@@ -1,4 +1,4 @@
-import { channels, clamp } from '../src/plan.ts'
+import { channels, clamp, positionAt } from '../src/plan.ts'
 import type { Clip, Key } from '../src/plan.ts'
 
 export type MotionPoint = { at: number; x: number; y: number }
@@ -53,7 +53,10 @@ export function motionTrace(clip: Clip) {
   const last = first + clip.frames - 1
   const anchors = [first, ...times.filter((at) => at > first && at < last), last]
   const current = channels(clip)
-  const sample = (at: number) => current('x', at).toFixed(5) + ' ' + current('y', at).toFixed(5)
+  const sample = (at: number) => {
+    const { x, y } = positionAt(clip, at, current)
+    return x.toFixed(5) + ' ' + y.toFixed(5)
+  }
   const subdivisions = Math.max(1, Math.min(8, Math.floor(1024 / anchors.length)))
   const points = [sample(first)]
   for (let i = 1; i < anchors.length; i++) {

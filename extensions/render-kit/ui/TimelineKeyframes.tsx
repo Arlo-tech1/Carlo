@@ -10,6 +10,11 @@ export const keyframeLabels: Record<Property, string> = {
   rotation: 'Rotation',
   opacity: 'Opacity',
   volume: 'Volume',
+  maskX: 'Mask center X',
+  maskY: 'Mask center Y',
+  maskWidth: 'Mask width',
+  maskHeight: 'Mask height',
+  maskFeather: 'Mask feather',
 }
 
 type Props = {
@@ -19,6 +24,7 @@ type Props = {
   selected: boolean
   frame: number
   frameWidth: number
+  beatTargets?: number[]
   percent: (frame: number) => string
   scroller: RefObject<HTMLDivElement | null>
   onSeek: (frame: number, keys: Key[]) => void
@@ -35,6 +41,7 @@ export function TimelineKeyframes({
   selected,
   frame,
   frameWidth,
+  beatTargets,
   percent,
   scroller,
   onSeek,
@@ -108,7 +115,16 @@ export function TimelineKeyframes({
       return
     }
     skipClick.current = true
-    const next = destination(active.at, Math.round(delta / frameWidth))
+    let offset = Math.round(delta / frameWidth)
+    if (!e.altKey && beatTargets?.length) {
+      const wanted = sequenceFrame(active.at + offset)
+      const nearby = beatTargets.reduce(
+        (best, beat) => (Math.abs(beat - wanted) < Math.abs(best - wanted) ? beat : best),
+        Infinity,
+      )
+      if (Math.abs(nearby - wanted) * frameWidth < 7) offset += nearby - wanted
+    }
+    const next = destination(active.at, offset)
     if (commit) {
       cancelDrag()
       retime(next, document.activeElement === e.currentTarget)

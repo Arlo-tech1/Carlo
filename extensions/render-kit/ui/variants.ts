@@ -1,4 +1,4 @@
-import { parsePlan } from '../src/plan.ts'
+import { clamp, parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 
 // Fit the original composition inside a centered rectangle in the new canvas.
@@ -12,14 +12,28 @@ export function resizedCopy(p: Plan, width: number, height: number) {
     ...c,
     x: position(c.x, horizontal),
     y: position(c.y, vertical),
+    maskX: position(c.maskX, horizontal),
+    maskY: position(c.maskY, vertical),
+    maskWidth: clamp(c.maskWidth * horizontal, 0.01, 3),
+    maskHeight: clamp(c.maskHeight * vertical, 0.01, 3),
     keys: c.keys.map((k) => ({
       ...k,
+      pathOut: k.pathOut && { x: k.pathOut.x * horizontal, y: k.pathOut.y * vertical },
+      pathIn: k.pathIn && { x: k.pathIn.x * horizontal, y: k.pathIn.y * vertical },
       value:
         k.property === 'x'
           ? position(k.value, horizontal)
           : k.property === 'y'
             ? position(k.value, vertical)
-            : k.value,
+            : k.property === 'maskX'
+              ? position(k.value, horizontal)
+              : k.property === 'maskY'
+                ? position(k.value, vertical)
+                : k.property === 'maskWidth'
+                  ? clamp(k.value * horizontal, 0.01, 3)
+                  : k.property === 'maskHeight'
+                    ? clamp(k.value * vertical, 0.01, 3)
+                    : k.value,
     })),
     ...(c.kind === 'shape'
       ? { w: Math.max(1, Math.round(c.w! * factor)), h: Math.max(1, Math.round(c.h! * factor)) }

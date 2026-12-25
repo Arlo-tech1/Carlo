@@ -1,3 +1,6 @@
+import { resizedCopy } from './variants.ts'
+import { ProjectTools } from './ProjectTools.tsx'
+import { makeComposition, copyComposition, updateCompositions } from './compositions.ts'
 import { Assistant } from './Assistant.tsx'
 import { Sparkles } from 'lucide-react'
 import { DesignRail } from './Design.tsx'
@@ -70,6 +73,13 @@ type Job = {
   error?: string
 }
 type Output = { href: string; file: string; summary: string; source: Plan }
+const batchSizes = [
+  { id: 'Landscape', width: 1920, height: 1080 },
+  { id: 'Portrait', width: 1080, height: 1920 },
+  { id: 'Square', width: 1080, height: 1080 },
+] as const
+type BatchSize = (typeof batchSizes)[number]['id']
+type BatchResult = { id: BatchSize; href?: string; name?: string; message: string }
 const tabs = ['Layers', 'Captions', 'Output'] as const
 const icons = [Stack, CC, SlidersHorizontal]
 const clean = (s: string) => s.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Composition'
@@ -130,7 +140,41 @@ export function Panel({
   const [past, history] = useState<Plan[]>([]),
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
-  const [selected, select] = useState(p.clips[0].id)
+  const [selected, select] = useState(p.clips.find((clip) => !clip.sceneParent)?.id ?? p.clips[0].id)
+  const [openComposition, setOpenComposition] = useState<string>()
+  const selectedScene = p.clips.find((clip) => clip.id === selected && clip.scene)
+  const editingScene = p.clips.find((clip) => clip.scene && clip.scene === openComposition)
+  function viewComposition(clip?: Clip) {
+    if (clip?.scene) {
+      const member = p.clips.find((c) => c.sceneParent === clip.scene)
+      if (!member) return
+      setOpenComposition(clip.scene)
+      select(member.id)
+      go(Math.max(clip.start, member.start))
+    } else {
+      setOpenComposition(undefined)
+      if (editingScene) select(editingScene.id)
+    }
+    multi([])
+  }
+  function compose() {
+    try {
+      const { id, clips } = makeComposition(p, picked)
+      edit({ clips })
+      pick(id)
+    } catch (cause) {
+      error(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+  function duplicateComposition(clip: Clip) {
+    try {
+      const { id, clips } = copyComposition(p, clip)
+      edit({ clips })
+      pick(id)
+    } catch (cause) {
+      error(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
   const [keyProperty, setKeyProperty] = useState<Property>('x')
   const [canvasClipboard, copyLayers] = useState<Clip[]>([])
   const [fontsOpen, showFonts] = useState(false)
@@ -174,8 +218,11 @@ export function Panel({
   }
 
   useEffect(() => {
-    if (!p.clips.some((c) => c.id === selected)) select(p.clips[0].id)
-  }, [selected, p])
+    if (!p.clips.some((c) => c.id === selected))
+      select(p.clips.find((c) => !c.sceneParent)?.id ?? p.clips[0].id)
+    if (openComposition && !p.clips.some((c) => c.scene === openComposition))
+      setOpenComposition(undefined)
+  }, [selected, p, openComposition])
   const count = duration(p)
   const [frame, update] = useState(
     p.design || p.motionGraphics ? 0 : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
@@ -187,6 +234,15 @@ export function Panel({
     [issue, error] = useState('')
   const [movie, setMovie] = useState<Movie>()
   const [output, result] = useState<Output>()
+  const [batchSizesSelected, selectBatchSizes] = useState<BatchSize[]>(batchSizes.map((size) => size.id))
+  const [batchResults, showBatchResults] = useState<BatchResult[]>([])
+  const batchUrls = useRef<string[]>([])
+  useEffect(() => () => batchUrls.current.forEach((url) => URL.revokeObjectURL(url)), [])
+  function clearBatch() {
+    batchUrls.current.forEach((url) => URL.revokeObjectURL(url))
+    batchUrls.current = []
+    showBatchResults([])
+  }
   const [active, working] = useState<'preview' | 'export' | null>(null)
   const [extracting, setExtracting] = useState('')
   const [replacing, setReplacing] = useState(false)
@@ -220,6 +276,10 @@ export function Panel({
     if (changes.clips && !unlock)
       try {
         checkLocks(p, changes.clips)
+        const clips = updateCompositions(p, changes.clips, editingScene?.scene)
+        checkLocks(p, clips)
+        if (clips !== changes.clips) parsePlan({ ...p, ...changes, clips })
+        changes = { ...changes, clips }
       } catch (e) {
         error((e as Error).message)
         return
@@ -384,24 +444,31 @@ export function Panel({
         ctl.signal.throwIfAborted()
         if (review.errors.length) throw Error(review.errors.join('\n'))
         const started = performance.now()
-        const blob = await director.export(
-          plan,
-          { ...settings, from: png ? frame : from },
-          ctl.signal,
-          (n) => {
-            const frames = n - from + 1,
-              total = to - from
-            show({
-              phase: 'rendering',
-              frames,
-              encoded: frames,
-              total,
-              fraction: frames / total,
-              seconds: (performance.now() - started) / 1000,
-            })
-          },
-          exact,
-        )
+        const runner = editingScene ? new Director() : director
+        let blob: Blob
+        try {
+          if (editingScene) await runner.setPlan(plan, frame)
+          blob = await runner.export(
+            plan,
+            { ...settings, from: png ? frame : from },
+            ctl.signal,
+            (n) => {
+              const frames = n - from + 1,
+                total = to - from
+              show({
+                phase: 'rendering',
+                frames,
+                encoded: frames,
+                total,
+                fraction: frames / total,
+                seconds: (performance.now() - started) / 1000,
+              })
+            },
+            exact,
+          )
+        } finally {
+          if (editingScene) runner.destroy()
+        }
         const details = png
           ? ''
           : await (await import('./encode.ts')).inspectVideo(blob, plan, range(plan, settings), exact)
@@ -465,6 +532,92 @@ export function Panel({
       cancel.current = null
       working(null)
       current.current = ''
+    }
+  }
+  async function runBatch() {
+    if (!director || current.current || !batchSizesSelected.length) return
+    const variants = batchSizes.filter((size) => batchSizesSelected.includes(size.id))
+    const ctl = (cancel.current = new AbortController())
+    current.current = 'batch'
+    working('export')
+    director.pause()
+    clearBatch()
+    error('')
+    show(undefined)
+    const started = performance.now()
+    const options = { ...settings, from: png ? frame : from, to: png ? frame + 1 : to }
+    function save(item: BatchResult) {
+      showBatchResults((results) => [...results.filter((result) => result.id !== item.id), item])
+    }
+    try {
+      showBatchResults(variants.map((size) => ({ id: size.id, message: 'Queued' })))
+      let finished = 0
+      for (const size of variants) {
+        if (ctl.signal.aborted) break
+        save({ id: size.id, message: 'Rendering' })
+        const runner = new Director()
+        try {
+          const variant = resizedCopy(p, size.width, size.height)
+          const review = await preflight(variant, range(variant, options))
+          ctl.signal.throwIfAborted()
+          if (review.errors.length) throw Error(review.errors.join('\n'))
+          await runner.setPlan(variant, options.from)
+          ctl.signal.throwIfAborted()
+          const blob = await runner.export(
+            variant,
+            options,
+            ctl.signal,
+            (n) => {
+              const perOutput = options.to - options.from
+              const total = perOutput * variants.length
+              const frames = perOutput * finished + n - options.from + 1
+              show({
+                phase: 'rendering',
+                total,
+                frames,
+                encoded: frames,
+                fraction: frames / total,
+                seconds: (performance.now() - started) / 1000,
+              })
+            },
+            exact,
+          )
+          ctl.signal.throwIfAborted()
+          if (!png)
+            await (
+              await import('./encode.ts')
+            ).inspectVideo(blob, variant, range(variant, options), exact)
+          ctl.signal.throwIfAborted()
+          const href = URL.createObjectURL(blob)
+          batchUrls.current.push(href)
+          save({
+            id: size.id,
+            href,
+            name: clean(name) + '-' + size.id.toLowerCase() + '.' + format,
+            message: 'Ready',
+          })
+        } catch (cause) {
+          save({
+            id: size.id,
+            message: ctl.signal.aborted
+              ? 'Cancelled'
+              : cause instanceof Error
+                ? cause.message
+                : String(cause),
+          })
+        } finally {
+          runner.destroy()
+          finished++
+        }
+      }
+      if (ctl.signal.aborted)
+        showBatchResults((items) =>
+          items.map((item) => (item.message === 'Queued' ? { ...item, message: 'Cancelled' } : item)),
+        )
+    } finally {
+      cancel.current = null
+      current.current = ''
+      working(null)
     }
   }
   async function stop() {
@@ -641,6 +794,9 @@ export function Panel({
     return () => window.removeEventListener('keydown', keys)
   })
   function pick(id: string, add = false) {
+    const child = p.clips.find((clip) => clip.id === id)
+    if (child?.sceneParent && child.sceneParent !== editingScene?.scene)
+      id = p.clips.find((c) => c.scene === child.sceneParent)?.id ?? id
     if (add && id !== selected) {
       const current = picked.map((c) => c.id)
       if (current.includes(id)) {
@@ -663,16 +819,27 @@ export function Panel({
     const groups = new Map<string, string>()
     const ids: string[] = []
     const names = new Set(clips.map((c) => c.id))
-    for (const c of layers) {
+    const scenes = new Map(
+      layers.flatMap((clip) => (clip.scene ? [[clip.scene, crypto.randomUUID()] as const] : [])),
+    )
+    const sources = new Map(layers.map((clip) => [clip.id, clip]))
+    for (const clip of p.clips) {
+      if (clip.sceneParent && scenes.has(clip.sceneParent) && !sources.has(clip.id))
+        sources.set(clip.id, clip)
+    }
+    for (const c of sources.values()) {
       if (c.group && !groups.has(c.group)) groups.set(c.group, crypto.randomUUID())
       const id = uniqueLayerName(names, c.id + ' copy')
       names.add(id)
-      ids.push(id)
-      const offset = c.kind === 'audio' ? 0 : 0.025
+      const sceneParent = c.sceneParent ? scenes.get(c.sceneParent) : undefined
+      if (!sceneParent) ids.push(id)
+      const offset = c.kind === 'audio' || sceneParent ? 0 : 0.025
       clips.push({
         ...c,
         id,
         start: start + c.start - first,
+        scene: c.scene ? scenes.get(c.scene) : undefined,
+        sceneParent,
         group: c.group ? groups.get(c.group) : undefined,
         locked: false,
         x: clamp(c.x + offset, -4, 5),
@@ -687,7 +854,7 @@ export function Panel({
     try {
       const next = parsePlan({ ...p, clips })
       edit({ clips: next.clips })
-      const copy = clips.find((c) => c.id === ids.at(-1))!
+      const copy = next.clips.find((c) => c.id === ids.at(-1))!
       pick(copy.id)
       multi(ids.slice(0, -1))
       go(clamp(frame, copy.start, copy.start + copy.frames - 1), duration(next))
@@ -700,7 +867,11 @@ export function Panel({
     if (command === 'paste') return addCanvasCopies(canvasClipboard, p.design ? 0 : frame)
     if (!layers.length) return
     if (command === 'copy') {
-      copyLayers(layers)
+      const scenes = new Set(layers.flatMap((clip) => (clip.scene ? [clip.scene] : [])))
+      copyLayers([
+        ...layers,
+        ...p.clips.filter((clip) => clip.sceneParent && scenes.has(clip.sceneParent)),
+      ])
       return
     }
     if (command === 'lock' || command === 'unlock') return changeGroup(command)
@@ -818,6 +989,8 @@ export function Panel({
     }
   }
   function perform(op: Operation, style?: Clip['animation']) {
+    if (selectedScene && op.type === 'duplicate') return duplicateComposition(selectedScene)
+    if (selectedScene && op.type === 'split') return error('Open the composition to split its layers.')
     try {
       const next = changeLayer(p, selected, op)
       if (p.design && op.type === 'duplicate') {
@@ -1153,6 +1326,7 @@ export function Panel({
         </Library>
         <Monitor
           director={director}
+          openComposition={editingScene?.scene}
           setBackground={(background) => edit({ background, transparent: false })}
           updateMotionKeys={(id, keys) =>
             edit({ clips: p.clips.map((clip) => (clip.id === id ? { ...clip, keys } : clip)) })
@@ -1359,6 +1533,45 @@ export function Panel({
                     />
                   )}
                 </section>
+                {director && (
+                  <section aria-label="Batch export">
+                    <h3>Batch export</h3>
+                    <div className="ar-row">
+                      {batchSizes.map((size) => (
+                        <label key={size.id}>
+                          <input
+                            type="checkbox"
+                            checked={batchSizesSelected.includes(size.id)}
+                            onChange={(e) =>
+                              selectBatchSizes((old) =>
+                                e.target.checked ? [...old, size.id] : old.filter((id) => id !== size.id),
+                              )
+                            }
+                          />
+                          {size.id}
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      disabled={!!active || !batchSizesSelected.length}
+                      onClick={() => void runBatch()}
+                    >
+                      Export selected sizes
+                    </button>
+                    {batchResults.map((item) => (
+                      <div className="ar-row" key={item.id}>
+                        <small>
+                          {item.id} · {item.message}
+                        </small>
+                        {item.href && (
+                          <a href={item.href} download={item.name}>
+                            Download {item.id.toLowerCase()}
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                )}
                 {!png && (
                   <section>
                     <div className="ar-row">
@@ -1456,15 +1669,35 @@ export function Panel({
                 </section>
               </>
             ) : tab === 'Layers' ? (
-              <Layers
-                {...props}
-                selected={selected}
-                picked={picked}
-                select={(id) => pick(id)}
-                openFonts={openFontPanel}
-                keyProperty={keyProperty}
-                setKeyProperty={setKeyProperty}
-              />
+              <>
+                {(editingScene || selectedScene || picked.length > 1) && (
+                  <section aria-label="Compositions">
+                    {editingScene ? (
+                      <button onClick={() => viewComposition()}>Back to main timeline</button>
+                    ) : selectedScene ? (
+                      <div className="ar-row">
+                        <button onClick={() => viewComposition(selectedScene)}>Open composition</button>
+                        <button onClick={() => duplicateComposition(selectedScene)}>
+                          Duplicate composition
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={compose}>Create composition</button>
+                    )}
+                  </section>
+                )}
+                <Layers
+                  {...props}
+                  selected={selected}
+                  openComposition={editingScene?.scene}
+                  picked={picked}
+                  select={(id) => pick(id)}
+                  openFonts={openFontPanel}
+                  keyProperty={keyProperty}
+                  setKeyProperty={setKeyProperty}
+                />
+                {director && <ProjectTools {...props} selected={selected} select={(id) => pick(id)} />}
+              </>
             ) : (
               <Captions
                 selected={selected}
@@ -1595,6 +1828,7 @@ export function Panel({
         ) : (
           <Tracks
             plan={p}
+            openComposition={editingScene?.scene}
             keyProperty={keyProperty}
             setKeyProperty={setKeyProperty}
             frame={frame}

@@ -11,12 +11,12 @@ import {
   canEncodeAudio,
   canEncodeVideo,
 } from 'mediabunny'
-import { channels, clamp, seconds } from '../src/plan.ts'
+import { channels, clamp, seconds, compositionClips } from '../src/plan.ts'
 import type { Plan, Range } from '../src/plan.ts'
 import { address } from './browserStorage.ts'
 
 async function mix(plan: Plan, settings: Range, signal: AbortSignal) {
-  const clips = plan.clips.filter(
+  const clips = compositionClips(plan).filter(
     (c) =>
       !c.mute &&
       c.src &&

@@ -1,0 +1,54 @@
+.carlo-project-tools {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+}
+.carlo-project-tools select,
+.carlo-project-tools input[type='file'] {
+  max-width: 100%;
+}
+.carlo-project-tools .ar-row {
+  flex-wrap: wrap;
+}
+.arlo .carlo-track-image {
+  position: relative;
+  display: block;
+  padding: 0;
+  width: 100%;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.carlo-track-image img {
+  display: block;
+  width: 100%;
+}
+.carlo-track-image span {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #157e80;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.brand-color {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.timeline-beat {
+  position: absolute;
+  bottom: 2px;
+  width: 2px;
+  height: 9px;
+  background: #a94b91;
+  pointer-events: none;
+}

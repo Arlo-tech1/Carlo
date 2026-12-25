@@ -3,7 +3,9 @@ import { clamp, properties } from '../src/plan.ts'
 export type Lane = { type: 'Visual' | 'Overlay' | 'Text' | 'Audio' | 'Captions'; items: Clip[] }
 export function keyframeProperties(clip: Clip) {
   return properties.filter((property) =>
-    property === 'volume' ? clip.kind === 'audio' || clip.kind === 'video' : clip.kind !== 'audio',
+    property === 'volume'
+      ? clip.kind === 'audio' || clip.kind === 'video'
+      : clip.kind !== 'audio' && (!property.startsWith('mask') || !!clip.motionMask),
   )
 }
 

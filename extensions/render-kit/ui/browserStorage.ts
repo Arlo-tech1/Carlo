@@ -172,14 +172,21 @@ const maxHeader = 16 * 1024 * 1024
 export async function hasAsset(src: string) {
   return fixtures.has(src) || !!(await store<Blob>('asset/' + src))
 }
+function assetPaths(plan: Plan) {
+  return [
+    ...plan.clips.flatMap((clip) => [clip.src, clip.fontFile]),
+    ...(plan.brand?.logos.map((logo) => logo.src) ?? []),
+    ...(plan.brand?.fonts.map((font) => font.fontFile) ?? []),
+  ].filter((src): src is string => !!src && !fixtures.has(src))
+}
 export function hasImportedMedia(plan: Plan) {
-  return plan.clips.some((c) => (c.src && !fixtures.has(c.src)) || c.fontFile)
+  return assetPaths(plan).length > 0
 }
 async function archive(plan: Plan) {
   const p = parsePlan(plan)
   const files: Blob[] = []
   const manifest = []
-  for (const src of new Set(p.clips.flatMap((c) => [c.src, c.fontFile]))) {
+  for (const src of new Set(assetPaths(p))) {
     if (!src || fixtures.has(src)) continue
     const file = await store<Blob>('asset/' + src)
     if (!file) throw Error('Missing media. Keep your original files.')
@@ -220,9 +227,7 @@ export async function restore(file: File) {
   const data = JSON.parse(await file.slice(4, offset).text())
   if (data?.format !== 'arlo-project/1' || !Array.isArray(data.manifest)) throw invalid
   const p = parsePlan(data.plan)
-  const required = new Set(
-    p.clips.flatMap((c) => [c.src, c.fontFile]).filter((s) => s && !fixtures.has(s)),
-  )
+  const required = new Set(assetPaths(p))
   const assets = new Map<string, Blob>()
   const names = new Map<string, string>()
   for (const { src, size, type } of data.manifest) {
@@ -248,6 +253,15 @@ export async function restore(file: File) {
       c.font = fontFamily(c.fontFile)
     }
   }
+  if (p.brand) {
+    for (const logo of p.brand.logos) logo.src = names.get(logo.src) ?? logo.src
+    for (const font of p.brand.fonts) {
+      if (font.fontFile) {
+        font.fontFile = names.get(font.fontFile) ?? font.fontFile
+        font.font = fontFamily(font.fontFile)
+      }
+    }
+  }
   p.name = p.name.slice(0, 185) + ' (restored)'
   const id = crypto.randomUUID()
   const db = await database()
@@ -257,7 +271,7 @@ export async function restore(file: File) {
     tx.onabort = () => reject(tx.error)
     tx.oncomplete = () => resolve()
     for (const [key, blob] of assets) s.add(blob, 'asset/' + key)
-    for (const c of p.clips) {
+    for (const c of [...p.clips, ...(p.brand?.fonts ?? [])]) {
       if (c.fontFile && c.font && assets.has(c.fontFile)) {
         const face: SavedFont = {
           font: c.font,

@@ -3,6 +3,13 @@ import { TypeTools } from './TypeTools.tsx'
 import { GradePanel } from './Grade.tsx'
 import { Tempo } from './Tempo.tsx'
 import { KeyGraph } from './KeyGraph.tsx'
+import {
+  AnimationClipboard,
+  EasingEditor,
+  StaggerControls,
+  MaskControls,
+  maskRanges,
+} from './AnimationExtras.tsx'
 import { canAddKeyframe, keyframeProperties, positionClip } from './timeline.ts'
 import { changeLayer } from '../src/edits.ts'
 import type { Operation } from '../src/edits.ts'
@@ -21,16 +28,17 @@ import {
 } from 'lucide-react'
 import type { Inspector } from './Captions.tsx'
 import type { Clip, Property } from '../src/plan.ts'
-import { animations, easings, effects, channels } from '../src/plan.ts'
+import { animations, easings, effects, channels, layer } from '../src/plan.ts'
 import { Select, Field, Switch, IconButton } from './Controls.tsx'
 
-const limits: Record<Property, [number, number]> = {
+const limits: Record<Property, readonly [number, number]> = {
   x: [-4, 5],
   y: [-4, 5],
   scale: [0.001, 20],
   opacity: [0, 1],
   volume: [0, 4],
   rotation: [-36000, 36000],
+  ...maskRanges,
 }
 export function Layers({
   plan: p,
@@ -42,6 +50,7 @@ export function Layers({
   select,
   error,
   openFonts,
+  openComposition,
   keyProperty,
   setKeyProperty,
 }: Inspector & {
@@ -49,12 +58,16 @@ export function Layers({
   picked: Clip[]
   select: (s: string) => void
   openFonts: () => void
+  openComposition?: string
   keyProperty: Property
   setKeyProperty: (property: Property) => void
 }) {
   const i = Math.max(
     0,
     p.clips.findIndex((c) => c.id === selected),
+  )
+  const visibleLayers = p.clips.filter((clip) =>
+    openComposition ? clip.sceneParent === openComposition : !clip.sceneParent,
   )
   const c = p.clips[i],
     at = frame - c.start + c.head
@@ -205,7 +218,9 @@ export function Layers({
         </div>
       )}
       {c.id === 'Blank canvas' && <small>Add a layer to start animating.</small>}
-      <KeyGraph clip={c} keys={sorted} update={update} limits={limits[channel]} seek={seek} />
+      <AnimationClipboard clip={c} at={at} update={update} error={error} />
+      <KeyGraph clip={c} keys={sorted} update={update} limits={[...limits[channel]]} seek={seek} />
+      <EasingEditor clip={c} keys={sorted} at={at} update={update} />
       <small>Keys override the base value. Time starts at the original, untrimmed layer edge.</small>
       {sorted.map((k) => {
         const idx = c.keys.indexOf(k)
@@ -230,7 +245,7 @@ export function Layers({
               label="Easing"
               choices={easings}
               value={k.ease}
-              set={(ease) => update({ keys: c.keys.with(idx, { ...k, ease }) })}
+              set={(ease) => update({ keys: c.keys.with(idx, { ...k, ease, curve: undefined }) })}
             />
             <IconButton label="Delete key" click={() => update({ keys: c.keys.toSpliced(idx, 1) })}>
               <Trash2 />
@@ -246,16 +261,16 @@ export function Layers({
       <section>
         <Select
           label="Selected layer"
-          choices={p.clips.map((c) => c.id).reverse()}
+          choices={visibleLayers.map((c) => c.id).reverse()}
           value={c.id}
-          names={p.clips.map((c) => c.id).reverse()}
+          names={visibleLayers.map((c) => c.id).reverse()}
           set={openLayer}
         />
         {!p.design && (
           <details className="tool-options editor-layer-stack">
             <summary>Layer stack</summary>
             <ul aria-label="Layer stack">
-              {p.clips.toReversed().map((clip) => (
+              {visibleLayers.toReversed().map((clip) => (
                 <li key={clip.id}>
                   <button
                     type="button"
@@ -301,6 +316,7 @@ export function Layers({
             }}
           />
         </label>
+        {visual && <MaskControls clip={c} values={layer(c, frame)} update={update} />}
         {visual && <DesignTools key={c.id} plan={p} c={c} update={update} error={error} />}
         {c.locked && <small>Position locked. Use the layer lock control to unlock.</small>}
         {(c.kind === 'image' || c.kind === 'video') && (
@@ -327,6 +343,7 @@ export function Layers({
                 set={(lineHeight) => update({ lineHeight })}
               />
             </div>
+            <StaggerControls clip={c} update={update} />
             <TypeTools key={c.id} c={c} update={update} error={error} openFonts={openFonts} />
             <textarea
               aria-label="Title text"

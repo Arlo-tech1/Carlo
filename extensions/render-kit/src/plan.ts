@@ -26,24 +26,46 @@ const file = z
 export const effects = ['cut', 'dissolve', 'wipe', 'slide', 'iris', 'zoom', 'tear'] as const
 export const animations = ['none', 'fade', 'rise', 'pop', 'typewriter', 'tracking', 'slide'] as const
 export const easings = ['linear', 'hold', 'in', 'out', 'smooth'] as const
-export const properties = ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'] as const
+export const properties = [
+  'x',
+  'y',
+  'scale',
+  'rotation',
+  'opacity',
+  'volume',
+  'maskX',
+  'maskY',
+  'maskWidth',
+  'maskHeight',
+  'maskFeather',
+] as const
 export type Property = (typeof properties)[number]
-const ranges = {
+export const propertyRanges = {
   x: z.number().min(-4).max(5),
   y: z.number().min(-4).max(5),
   scale: z.number().min(0.001).max(20),
   rotation: z.number().min(-36000).max(36000),
   opacity: ratio,
   volume: z.number().min(0).max(4),
+  maskX: z.number().min(-2).max(3),
+  maskY: z.number().min(-2).max(3),
+  maskWidth: z.number().min(0.01).max(3),
+  maskHeight: z.number().min(0.01).max(3),
+  maskFeather: z.number().min(0).max(0.5),
 }
+const handle = z.strictObject({ x: z.number().min(-4).max(4), y: z.number().min(-4).max(4) })
+const curve = z.strictObject({ x1: ratio, y1: ratio, x2: ratio, y2: ratio })
 const motion = z
   .strictObject({
     property: z.enum(properties),
     at: index,
     value: z.number(),
     ease: z.enum(easings).default('linear'),
+    curve: curve.optional(),
+    pathIn: handle.optional(),
+    pathOut: handle.optional(),
   })
-  .refine((k) => ranges[k.property].safeParse(k.value).success, 'Keyframe value out of bounds')
+  .refine((k) => propertyRanges[k.property].safeParse(k.value).success, 'Keyframe value out of bounds')
 const media = z
   .strictObject({
     id,
@@ -64,6 +86,12 @@ const media = z
       ])
       .optional(),
     mask: z.enum(['none', 'circle', 'rounded', 'diamond', 'oval']).optional(),
+    motionMask: z.enum(['rectangle', 'ellipse']).optional(),
+    maskX: propertyRanges.maskX.default(0.5),
+    maskY: propertyRanges.maskY.default(0.5),
+    maskWidth: propertyRanges.maskWidth.default(1),
+    maskHeight: propertyRanges.maskHeight.default(1),
+    maskFeather: propertyRanges.maskFeather.default(0),
     src: file.optional(),
     text: z.string().max(5000).optional(),
     start: index,
@@ -71,13 +99,15 @@ const media = z
     head: index.default(0),
     tail: index.default(0),
     group: id.optional(),
+    scene: id.optional(),
+    sceneParent: id.optional(),
     locked: z.boolean().optional(),
     trim: z.number().min(0).max(1e8).default(0),
     speed: z.number().min(0.125).max(8).default(1),
-    x: ranges.x.default(0.5),
-    y: ranges.y.default(0.5),
-    scale: ranges.scale.default(1),
-    rotation: ranges.rotation.default(0),
+    x: propertyRanges.x.default(0.5),
+    y: propertyRanges.y.default(0.5),
+    scale: propertyRanges.scale.default(1),
+    rotation: propertyRanges.rotation.default(0),
     opacity: ratio.default(1),
     fit: z.enum(['contain', 'cover']).default('contain'),
     crop: z
@@ -92,7 +122,7 @@ const media = z
         'Crop extends outside source',
       )
       .optional(),
-    volume: ranges.volume.default(1),
+    volume: propertyRanges.volume.default(1),
     pan: z.number().min(-1).max(1).default(0),
     mute: z.boolean().default(false),
     hidden: z.boolean().default(false),
@@ -115,6 +145,14 @@ const media = z
     align: z.enum(['left', 'center', 'right']).optional(),
     tracking: z.number().min(-50).max(200).default(0),
     animation: z.enum(animations).default('none'),
+    stagger: z
+      .strictObject({
+        unit: z.enum(['letter', 'word', 'line']),
+        delay: z.int().min(1).max(120),
+        duration: z.int().min(1).max(240),
+        distance: z.number().min(0).max(3),
+      })
+      .optional(),
     intro: index.default(0),
     transition: z.enum(effects).default('cut'),
     overlap: index.default(0),
@@ -169,15 +207,35 @@ export const planSchema = z
     accent: color.optional(),
     captionSize: z.number().min(4).max(600).optional(),
     burn: z.boolean().default(true),
+    beatMarkers: z.array(index).max(10000).optional(),
+    brand: z
+      .strictObject({
+        colors: z.array(color).max(32),
+        logos: z.array(z.strictObject({ src: file, label: id })).max(20),
+        fonts: z
+          .array(
+            z.strictObject({
+              font: z
+                .string()
+                .max(100)
+                .regex(/^[A-Za-z0-9 _-]+$/),
+              fontFile: file.optional(),
+              fontLabel: z.string().max(140).optional(),
+            }),
+          )
+          .max(20),
+      })
+      .optional(),
     master: z.number().min(0).max(2).default(1),
   })
   .superRefine((p, ctx) => {
     const ids = new Set<string>()
     let length = 0
+    const scenes = new Set(p.clips.flatMap((c) => (c.scene ? [c.scene] : [])))
     for (const c of p.clips) {
       if (ids.has(c.id)) ctx.addIssue({ code: 'custom', message: 'Duplicate layer ID ' + c.id })
       ids.add(c.id)
-      length = Math.max(length, c.start + c.frames)
+      if (!c.sceneParent || !scenes.has(c.sceneParent)) length = Math.max(length, c.start + c.frames)
     }
     let previous = 0
     for (const [i, c] of p.captions.entries()) {
@@ -196,7 +254,11 @@ export type Rate = Plan['rate']
 export type Key = Clip['keys'][number]
 export const parsePlan = (input: unknown): Plan => planSchema.parse(input)
 export function duration(p: Plan) {
-  return p.clips.reduce((n, c) => Math.max(n, c.start + c.frames), 0)
+  const scenes = new Set(p.clips.flatMap((c) => (c.scene ? [c.scene] : [])))
+  return p.clips.reduce(
+    (n, c) => (c.sceneParent && scenes.has(c.sceneParent) ? n : Math.max(n, c.start + c.frames)),
+    0,
+  )
 }
 export const seconds = (n: number, r: Rate) => (n * r.den) / r.num
 export const frames = (s: number, r: Rate) => Math.round((s * r.num) / r.den)
@@ -216,9 +278,23 @@ export function ease(t: number, mode: Key['ease']) {
       return t
   }
 }
-export function tween(keys: Key[], at: number, fallback: number) {
-  if (!keys.length) return fallback
-  if (at <= keys[0].at) return keys[0].value
+export function cubic(a: number, b: number, c: number, d: number, t: number) {
+  const u = 1 - t
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
+}
+export function keyEase(t: number, key: Key) {
+  if (!key.curve || t <= 0 || t >= 1) return ease(t, key.curve ? 'linear' : key.ease)
+  const { x1, y1, x2, y2 } = key.curve
+  let lo = 0,
+    hi = 1
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2
+    if (cubic(0, x1, x2, 1, mid) < t) lo = mid
+    else hi = mid
+  }
+  return cubic(0, y1, y2, 1, (lo + hi) / 2)
+}
+function keyIndex(keys: Key[], at: number) {
   let left = 0,
     right = keys.length
   while (right - left > 1) {
@@ -226,9 +302,15 @@ export function tween(keys: Key[], at: number, fallback: number) {
     if (keys[m].at <= at) left = m
     else right = m
   }
-  const a = keys[left],
-    b = keys[right]
-  return b ? a.value + (b.value - a.value) * ease((at - a.at) / (b.at - a.at), a.ease) : a.value
+  return left
+}
+export function tween(keys: Key[], at: number, fallback: number) {
+  if (!keys.length) return fallback
+  if (at <= keys[0].at) return keys[0].value
+  const i = keyIndex(keys, at)
+  const a = keys[i],
+    b = keys[i + 1]
+  return b ? a.value + (b.value - a.value) * keyEase((at - a.at) / (b.at - a.at), a) : a.value
 }
 export function channels(clip: Clip) {
   const groups: Partial<Record<Property, Key[]>> = {}
@@ -236,18 +318,53 @@ export function channels(clip: Clip) {
   for (const list of Object.values(groups)) list.sort((a, b) => a.at - b.at)
   return (key: Property, at: number) => (groups[key] ? tween(groups[key], at, clip[key]) : clip[key])
 }
+const spatialCache = new WeakMap<Key[], Key[]>()
+export function positionAt(clip: Clip, at: number, get = channels(clip)) {
+  let keys = spatialCache.get(clip.keys)
+  if (!keys) {
+    const byTime = new Map<number, Key>()
+    for (const key of clip.keys) {
+      if (key.property === 'x' || (key.property === 'y' && !byTime.has(key.at))) byTime.set(key.at, key)
+    }
+    keys = Array.from(byTime.values()).sort((a, b) => a.at - b.at)
+    spatialCache.set(clip.keys, keys)
+  }
+  if (keys.length > 1 && at > keys[0].at) {
+    const index = keyIndex(keys, at)
+    const a = keys[index],
+      b = keys[index + 1]
+    if (b && (a.pathOut || b.pathIn)) {
+      const ax = get('x', a.at),
+        bx = get('x', b.at),
+        ay = get('y', a.at),
+        by = get('y', b.at)
+      const t = keyEase((at - a.at) / (b.at - a.at), a)
+      const out = a.pathOut ?? { x: (bx - ax) / 3, y: (by - ay) / 3 }
+      const incoming = b.pathIn ?? { x: (ax - bx) / 3, y: (ay - by) / 3 }
+      return {
+        x: cubic(ax, ax + out.x, bx + incoming.x, bx, t),
+        y: cubic(ay, ay + out.y, by + incoming.y, by, t),
+      }
+    }
+  }
+  return { x: get('x', at), y: get('y', at) }
+}
 export function layer(c: Clip, n: number, get = channels(c)) {
   const at = n - c.start + c.head
   const value = (key: Property) => get(key, at)
   return {
     clip: c,
     at,
-    x: value('x'),
-    y: value('y'),
+    ...positionAt(c, at, get),
     rotation: value('rotation'),
     scale: value('scale'),
     opacity: value('opacity'),
     volume: value('volume'),
+    maskX: value('maskX'),
+    maskY: value('maskY'),
+    maskWidth: value('maskWidth'),
+    maskHeight: value('maskHeight'),
+    maskFeather: value('maskFeather'),
     transition: c.transition === 'cut' ? 1 : ease(clamp(at / (c.overlap - 1)), 'smooth'),
     intro: c.intro < 2 ? 1 : clamp(at / (c.intro - 1)),
   }
@@ -263,9 +380,45 @@ export function cueAt(cues: Cue[], n: number) {
   }
   return cues[i]?.start <= n ? cues[i] : undefined
 }
+export function compositionClips(p: Plan) {
+  const scenes = new Map(p.clips.flatMap((c) => (c.scene ? [[c.scene, c] as const] : [])))
+  if (!scenes.size) return p.clips
+  const members = new Map<string, Clip[]>()
+  for (const clip of p.clips) {
+    const parent = clip.sceneParent ? scenes.get(clip.sceneParent) : undefined
+    if (!parent) continue
+    const start = Math.max(clip.start, parent.start)
+    const end = Math.min(clip.start + clip.frames, parent.start + parent.frames)
+    if (start >= end) continue
+    const items = members.get(parent.scene!) ?? []
+    items.push({
+      ...clip,
+      start,
+      frames: end - start,
+      head: clip.head + start - clip.start,
+      tail: clip.tail + clip.start + clip.frames - end,
+      mute: clip.mute || parent.mute,
+      hidden: clip.hidden || parent.hidden,
+    })
+    members.set(parent.scene!, items)
+  }
+  return p.clips.flatMap((clip) =>
+    clip.scene
+      ? (members.get(clip.scene) ?? [])
+      : clip.sceneParent && scenes.has(clip.sceneParent)
+        ? []
+        : [clip],
+  )
+}
+
 // A monotonic cursor only scans new and active clips. A backwards seek rebuilds the active set.
 export function evaluator(p: Plan) {
-  const order = p.clips.map((c, i) => ({ c, i, get: channels(c) })).sort((a, b) => a.c.start - b.c.start)
+  const scenes = new Map(
+    p.clips.flatMap((c) => (c.scene ? [[c.scene, { c, get: channels(c) }] as const] : [])),
+  )
+  const order = compositionClips(p)
+    .map((c, i) => ({ c, i, get: channels(c) }))
+    .sort((a, b) => a.c.start - b.c.start)
   let next = 0,
     previous = -1,
     active: typeof order = []
@@ -281,7 +434,25 @@ export function evaluator(p: Plan) {
       if (n < item.c.start + item.c.frames) active.push(item)
     }
     return {
-      layers: active.sort((a, b) => a.i - b.i).map(({ c, get }) => layer(c, n, get)),
+      layers: active
+        .sort((a, b) => a.i - b.i)
+        .map(({ c, get }) => {
+          const child = layer(c, n, get)
+          const parent = c.sceneParent ? scenes.get(c.sceneParent) : undefined
+          if (!parent) return child
+          const scene = layer(parent.c, n, parent.get)
+          const angle = (scene.rotation * Math.PI) / 180
+          const x = (child.x - 0.5) * p.width,
+            y = (child.y - 0.5) * p.height
+          return {
+            ...child,
+            x: scene.x + ((x * Math.cos(angle) - y * Math.sin(angle)) * scene.scale) / p.width,
+            y: scene.y + ((x * Math.sin(angle) + y * Math.cos(angle)) * scene.scale) / p.height,
+            scale: child.scale * scene.scale,
+            rotation: child.rotation + scene.rotation,
+            opacity: child.opacity * scene.opacity,
+          }
+        }),
       cue: p.burn ? cueAt(p.captions, n) : undefined,
     }
   }

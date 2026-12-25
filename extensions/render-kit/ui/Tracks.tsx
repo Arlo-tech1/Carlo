@@ -51,6 +51,7 @@ import type { Operation } from '../src/edits.ts'
 const icons = { Visual: Film, Overlay: Image, Text: Type, Audio: Music2, Captions }
 type Props = {
   plan: Plan
+  openComposition?: string
   keyProperty: Property
   setKeyProperty: (property: Property) => void
   frame: number
@@ -94,6 +95,7 @@ function tickLabel(n: number, p: Plan, step: number) {
 }
 export function Tracks({
   plan: p,
+  openComposition,
   keyProperty,
   setKeyProperty,
   frame,
@@ -122,7 +124,12 @@ export function Tracks({
 }: Props) {
   const count = duration(p),
     fps = p.rate.num / p.rate.den
-  const layout = useMemo(() => lanes(p), [p])
+  const layout = useMemo(() => {
+    const clips = p.clips.filter((c) =>
+      openComposition ? c.sceneParent === openComposition : !c.sceneParent,
+    )
+    return lanes({ ...p, clips, captions: openComposition ? [] : p.captions })
+  }, [p, openComposition])
   const [zoom, scale] = useState(1),
     [snap, magnet] = useState(true)
   const [scroll, setScroll] = useState(0)
@@ -184,6 +191,7 @@ export function Tracks({
           count - 1,
           ...p.clips.flatMap((c) => [c.start, c.start + c.frames]),
           ...p.captions.flatMap((c) => [c.start, c.end]),
+          ...(p.beatMarkers ?? []),
         ]),
       ]
         .filter((n) => n < count)
@@ -277,6 +285,7 @@ export function Tracks({
         frame,
         ...p.clips.flatMap((c) => (members.includes(c) ? [] : [c.start, c.start + c.frames])),
         ...p.captions.flatMap((a, i) => (i === index ? [] : [a.start, a.end])),
+        ...(p.beatMarkers ?? []),
       ],
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -453,7 +462,7 @@ export function Tracks({
           {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
           <span className="clip-name">
             {c.locked ? <Lock /> : c.group ? <Group /> : null}
-            {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : null}
+            {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : c.scene ? <Group /> : null}
             {v !== c
               ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
               : c.kind === 'text'
@@ -485,6 +494,7 @@ export function Tracks({
             selected={selectedClip?.id === c.id}
             frame={frame}
             frameWidth={px / count}
+            beatTargets={snap ? p.beatMarkers : undefined}
             percent={percent}
             scroller={scroller}
             onSeek={(n, keys) => {
@@ -720,6 +730,13 @@ export function Tracks({
                   <span key={t} style={{ left: percent(t) }}>
                     {tickLabel(t, p, step)}
                   </span>
+                ))}
+              {p.beatMarkers
+                ?.filter(
+                  (n) => n < count && (n / count) * px >= scroll && (n / count) * px <= scroll + viewport,
+                )
+                .map((n) => (
+                  <i key={n} className="timeline-beat" style={{ left: percent(n) }} aria-hidden="true" />
                 ))}
               <div className="needle-head" style={{ left: percent(frame) }} />
             </div>

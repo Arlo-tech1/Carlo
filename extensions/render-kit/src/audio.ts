@@ -1,3 +1,4 @@
+import { compositionClips } from './plan.ts'
 import { base, byteReader, ffmpeg, input, processFor, write } from './media.ts'
 import type { Plan, Range, Clip } from './plan.ts'
 import { channels, clamp, sample } from './plan.ts'
@@ -44,7 +45,7 @@ export async function mix(
 ) {
   const origin = sample(o.from, p.rate),
     stop = sample(o.to, p.rate)
-  const list = p.clips
+  const list = compositionClips(p)
     .filter((c) => !c.mute && c.src && assets.get(c.src)?.a && ['video', 'audio'].includes(c.kind))
     .map((c) => ({
       c,

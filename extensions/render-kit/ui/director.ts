@@ -95,7 +95,7 @@ export class Director {
         media instanceof HTMLVideoElement || media instanceof HTMLImageElement ? media : undefined
       if (
         (c.kind === 'video' || c.kind === 'image') &&
-        (!source || !('complete' in source ? source.complete : source.readyState >= 2))
+        (!source || ('complete' in source ? !source.complete : source.readyState < 2))
       )
         continue
       ctx.clearRect(0, 0, sample.width, sample.height)

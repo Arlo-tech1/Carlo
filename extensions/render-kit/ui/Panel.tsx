@@ -1334,7 +1334,20 @@ export function Panel({
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
       <header inert={!!director && !!active} className="workspace-header">
-        <strong className="workspace-brand">Arlo Studio</strong>
+        {home && (
+          <button
+            className="workspace-home-button"
+            aria-label="Home"
+            disabled={!!active || p !== persistedPlan}
+            onClick={() => {
+              director?.pause()
+              home(projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')))
+            }}
+          >
+            <House aria-hidden="true" />
+            <span>Home</span>
+          </button>
+        )}
         {naming ? (
           <input
             className="project-name"
@@ -1462,20 +1475,6 @@ export function Panel({
             </div>
             <h3>Project</h3>
             <div className="workspace-command-grid">
-              {home && (
-                <button
-                  disabled={!!active || p !== persistedPlan}
-                  onClick={() => {
-                    director?.pause()
-                    home(
-                      projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')),
-                    )
-                  }}
-                >
-                  <House />
-                  Home
-                </button>
-              )}
               {manage && (
                 <button
                   disabled={!!active || saved === 'Saving…'}

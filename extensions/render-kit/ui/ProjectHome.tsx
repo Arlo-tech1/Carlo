@@ -232,7 +232,7 @@ export function ProjectHome({
                     type="button"
                     key={id}
                     className="ch-draft"
-                    disabled={busy}
+                    disabled={busy || draft.syncing}
                     onClick={() => resume(draft)}
                   >
                     <span className="ch-thumb">
@@ -247,6 +247,7 @@ export function ProjectHome({
                       <small>
                         {plan.width} × {plan.height}
                         {updatedAt ? ' · ' + date.format(updatedAt) : ''}
+                        {draft.syncing ? ' · Syncing from another device' : ''}
                       </small>
                     </span>
                   </button>

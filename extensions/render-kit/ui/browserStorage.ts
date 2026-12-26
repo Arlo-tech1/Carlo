@@ -603,31 +603,39 @@ function cloudObjectPath(userId: string, projectId: string, src: string) {
   return [userId, projectId, src].map((part) => encodeURIComponent(part)).join('/')
 }
 
+async function writeCloudDraft(id: string, plan: Plan, syncing: boolean) {
+  const session = await activeCloudSession()
+  if (!session) throw Error('Sign in again to sync this project.')
+  const current = parsePlan(syncPages(plan))
+  const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify({
+      id,
+      owner_id: session.user.id,
+      name: current.name,
+      plan: syncing ? { ...current, _carloSyncing: true } : current,
+      updated_at: new Date().toISOString(),
+    }),
+  })
+  await cloudResponse(response)
+}
+
+export async function prepareCloudDraft(id: string, plan: Plan) {
+  if (id !== 'sample') await writeCloudDraft(id, plan, true)
+}
+
 async function performCloudDraftSync(id: string, plan: Plan) {
   if (!cloudSession || id === 'sample') return
   const session = await activeCloudSession()
   if (!session) throw Error('Sign in again to sync this project.')
   const current = parsePlan(syncPages(plan))
-  const saveCloudPlan = async (syncing: boolean) => {
-    const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify({
-        id,
-        owner_id: session.user.id,
-        name: current.name,
-        plan: syncing ? { ...current, _carloSyncing: true } : current,
-        updated_at: new Date().toISOString(),
-      }),
-    })
-    await cloudResponse(response)
-  }
   // Publish the draft record first so another signed-in device can see that
   // this project exists while its media is still uploading.
-  await saveCloudPlan(true)
+  await writeCloudDraft(id, current, true)
   for (const src of new Set(assetPaths(current))) {
     const key = session.user.id + '/' + id + '/' + src
     if (uploadedAssets.has(key)) continue
@@ -653,7 +661,7 @@ async function performCloudDraftSync(id: string, plan: Plan) {
     uploadedAssets.add(key)
     await store('cloud-uploaded/' + key, true)
   }
-  await saveCloudPlan(false)
+  await writeCloudDraft(id, current, false)
 }
 
 export async function hydrateCloudDraft(draft: Draft) {

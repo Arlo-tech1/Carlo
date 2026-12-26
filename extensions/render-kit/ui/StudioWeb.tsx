@@ -77,6 +77,9 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
             draft.id !== 'sample' &&
             (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
           ) remote = draft
+          if (remote?.cloud && draft.id === remote.id) {
+            remote = { ...remote, ...draft, cloud: true, syncing: remote.syncing }
+          }
           merged.set(draft.id, remote ?? draft)
         }
         const rows = [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))

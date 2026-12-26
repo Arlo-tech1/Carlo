@@ -62,12 +62,30 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
       try {
         const cloud = await cloudProjects()
         const merged = new Map(cloud.map((row) => [row.id, row]))
+        let syncFailures = 0
         for (const draft of local) {
-          const remote = merged.get(draft.id)
-          if (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0)) merged.set(draft.id, draft)
+          let remote = merged.get(draft.id)
+          if (
+            draft.id !== 'sample' &&
+            (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
+          ) {
+            try {
+              await syncCloudDraft(draft.id, draft.plan)
+              remote = { ...draft, updatedAt: Date.now(), cloud: true }
+            } catch {
+              syncFailures++
+              remote = draft
+            }
+          }
+          merged.set(draft.id, remote ?? draft)
         }
         const rows = [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         update(rows)
+        if (syncFailures)
+          report(
+            `${syncFailures} draft${syncFailures === 1 ? '' : 's'} could not sync yet. ` +
+              'Keep Carlo open and check that imported files are available in this browser.',
+          )
         return rows
       } catch (error) {
         report(

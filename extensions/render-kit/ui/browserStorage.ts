@@ -592,7 +592,7 @@ export async function cloudProjects() {
     updated_at: string
   }>
   const deleted = new Set(rows.filter(row => row.deleted_at).map(row => row.id))
-  const drafts = rows.filter(row => !row.deleted_at).map((row) => {
+  const drafts: Draft[] = rows.filter(row => !row.deleted_at).map((row) => {
     const { _carloSyncing, ...plan } = row.plan
     return {
       id: row.id,

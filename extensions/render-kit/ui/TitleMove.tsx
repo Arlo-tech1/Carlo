@@ -7,7 +7,7 @@ import { positionClip } from './timeline.ts'
 import { previewMove, snapCanvas } from './canvasSnap.ts'
 import type { Director } from './director.ts'
 import { Lock, Move, RotateCw, Scaling } from 'lucide-react'
-type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
+type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'> & { stretchX?: number; stretchY?: number }
 type Drag = { box: DOMRect; pointer: number; mode: string; x: number; y: number }
 type Props = {
   handleBar: HTMLDivElement | null
@@ -88,8 +88,33 @@ export function TitleMove({
       box = d.box
     const a = box.left + box.width * selection.x,
       b = box.top + box.height * selection.y
-    const next = { x: selection.x, y: selection.y, rotation: selection.rotation, scale: selection.scale }
-    if (d.mode === 'rotate')
+    const next: Pose = {
+      x: selection.x,
+      y: selection.y,
+      rotation: selection.rotation,
+      scale: selection.scale,
+    }
+    if (d.mode === 'stretch-x' || d.mode === 'stretch-y') {
+      const angle = (selection.rotation * Math.PI) / 180,
+        dx = e.clientX - d.x,
+        dy = e.clientY - d.y
+      if (d.mode === 'stretch-x')
+        next.stretchX = clamp(
+          (c.stretchX ?? 1) +
+            (2 * (dx * Math.cos(angle) + dy * Math.sin(angle))) /
+              Math.max(1, box.width * width * selection.scale),
+          0.1,
+          4,
+        )
+      else
+        next.stretchY = clamp(
+          (c.stretchY ?? 1) +
+            (2 * (-dx * Math.sin(angle) + dy * Math.cos(angle))) /
+              Math.max(1, box.height * height * selection.scale),
+          0.1,
+          4,
+        )
+    } else if (d.mode === 'rotate')
       next.rotation = clamp(
         Math.round(
           selection.rotation +
@@ -148,6 +173,8 @@ export function TitleMove({
       return
     }
     if (d.mode === 'move') return commit(positionClip(c, frame, next.x, next.y))
+    if (d.mode === 'stretch-x') return commit({ ...c, stretchX: next.stretchX })
+    if (d.mode === 'stretch-y') return commit({ ...c, stretchY: next.stretchY })
     const property = d.mode === 'scale' ? 'scale' : 'rotation',
       value = next[property],
       at = selection.at
@@ -201,8 +228,8 @@ export function TitleMove({
         style={{
           left: (x - slide) * 100 + '%',
           top: (y + rise) * 100 + '%',
-          width: clamp(width * scale, 0.04, 1) * 100 + '%',
-          height: clamp(height * scale, 0.04, 1) * 100 + '%',
+          width: clamp(width * scale * (offset?.stretchX ?? c.stretchX ?? 1), 0.04, 4) * 100 + '%',
+          height: clamp(height * scale * (offset?.stretchY ?? c.stretchY ?? 1), 0.04, 4) * 100 + '%',
           transform: 'translate(-50%,-50%) rotate(' + rotation + 'deg)',
         }}
         onPointerDown={start}
@@ -211,6 +238,34 @@ export function TitleMove({
         onPointerCancel={stop}
         onLostPointerCapture={stop}
       >
+        {!editing && selected && !c.locked && (
+          <>
+            {['nw', 'ne', 'sw', 'se'].map((corner) => (
+              <button
+                key={corner}
+                className={'selection-corner ' + corner}
+                data-mode="scale"
+                aria-label={'Resize ' + corner}
+                title="Drag to resize"
+                onClick={openPosition}
+              />
+            ))}
+            <button
+              className="selection-corner east"
+              data-mode="stretch-x"
+              aria-label="Stretch width"
+              title="Drag to stretch width"
+              onClick={openPosition}
+            />
+            <button
+              className="selection-corner south"
+              data-mode="stretch-y"
+              aria-label="Stretch height"
+              title="Drag to stretch height"
+              onClick={openPosition}
+            />
+          </>
+        )}
         {editing ? (
           <textarea
             autoFocus

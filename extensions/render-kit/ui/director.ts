@@ -257,8 +257,24 @@ export class Director {
     n: number,
     canvas = this.canvas,
     position?:
-      | { id: string; x: number; y: number; scale: number; rotation: number }
-      | { id: string; x: number; y: number; scale: number; rotation: number }[],
+      | {
+          id: string
+          x: number
+          y: number
+          scale: number
+          rotation: number
+          stretchX?: number
+          stretchY?: number
+        }
+      | {
+          id: string
+          x: number
+          y: number
+          scale: number
+          rotation: number
+          stretchX?: number
+          stretchY?: number
+        }[],
   ) {
     if (!this.evaluate || !this.plan || !canvas) return
     const p = this.plan,
@@ -281,6 +297,12 @@ export class Director {
         l.y = pose.y
         l.scale = pose.scale
         l.rotation = pose.rotation
+        if (pose.stretchX !== undefined || pose.stretchY !== undefined)
+          l.clip = {
+            ...l.clip,
+            stretchX: pose.stretchX ?? l.clip.stretchX,
+            stretchY: pose.stretchY ?? l.clip.stretchY,
+          }
       }
       const src = this.sync(l, p, seen)
       if (!l.clip.hidden && l.clip.kind !== 'audio') {

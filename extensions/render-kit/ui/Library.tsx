@@ -1,3 +1,5 @@
+import { shapes, shapePath } from '../src/shapes.ts'
+import { useEffect, useRef } from 'react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -37,7 +39,7 @@ export function Library({
   template,
 }: {
   page: AddTool
-  shape: (kind: NonNullable<Clip['shape']>) => void
+  shape: (kind: NonNullable<Clip['shape']>, frame?: boolean) => void
   template?: (id: string) => void
   plan: Plan
   previews: Previews
@@ -120,12 +122,29 @@ export function Library({
           </>
         ) : page === 'Elements' ? (
           <>
+            <h3>Frames</h3>
+            <p>Add an outline frame. For photos, choose Shape & effects → Photo frame.</p>
+            <div className="tool-grid">
+              {shapes
+                .filter(
+                  (kind) =>
+                    ['rounded', 'ellipse', 'arch', 'heart', 'star', 'diamond'].includes(kind) &&
+                    kind.includes(query.toLowerCase()),
+                )
+                .map((kind) => (
+                  <button key={kind} onClick={() => shape(kind, true)}>
+                    <ShapePreview shape={kind} frame />
+                    {kind} frame
+                  </button>
+                ))}
+            </div>
             <h3>Add shape</h3>
             <div className="tool-grid">
-              {(['rectangle', 'ellipse', 'triangle'] as const)
+              {shapes
                 .filter((kind) => kind.includes(query.toLowerCase()))
                 .map((kind) => (
                   <button key={kind} onClick={() => shape(kind)}>
+                    <ShapePreview shape={kind} />
                     {kind[0].toUpperCase() + kind.slice(1)}
                   </button>
                 ))}
@@ -252,4 +271,25 @@ export function Library({
       </div>
     </div>
   )
+}
+
+function ShapePreview({ shape, frame = false }: { shape: (typeof shapes)[number]; frame?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = ref.current!.getContext('2d')!
+    ctx.clearRect(0, 0, 88, 64)
+    ctx.save()
+    ctx.translate(44, 32)
+    shapePath(ctx, shape, 52, 44)
+    const g = ctx.createLinearGradient(-26, -22, 26, 22)
+    g.addColorStop(0, '#7c3aed')
+    g.addColorStop(1, '#fb7185')
+    ctx.fillStyle = g
+    ctx.strokeStyle = '#7c3aed'
+    ctx.lineWidth = 3
+    if (frame) ctx.stroke()
+    else ctx.fill()
+    ctx.restore()
+  }, [shape, frame])
+  return <canvas ref={ref} width={88} height={64} aria-hidden="true" />
 }

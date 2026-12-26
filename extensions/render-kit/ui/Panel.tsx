@@ -1180,6 +1180,10 @@ export function Panel({
       'text',
       'Title text|Text alignment|Line height|Size · px|Fill|Typeface|Entrance|Frames|Motion presets|Save motion preset|Import presets|Export presets|Staggered text|Animate by|Delay|Duration|Rise',
     ],
+    [
+      'style',
+      'Shape & effects|Photo frame|Frame only|Visual effect|Stretch width %|Stretch height %|Flip horizontally|Flip vertically|Border width|Fill style|Second color',
+    ],
     ['shape', 'Shape|Width|Height|Shape fill'],
     [
       'position',
@@ -1579,9 +1583,20 @@ export function Panel({
         )}
         <Library
           page={addTool}
-          shape={(shape) => {
+          shape={(shape, outlineOnly) => {
             const id = unique(p, shape)
-            edit({ clips: shapeClip(p, id, shape, p.design ? 0 : frame, Math.max(1, count - frame)) })
+            edit({
+              clips: shapeClip(p, id, shape, p.design ? 0 : frame, Math.max(1, count - frame)).map((c) =>
+                c.id === id
+                  ? {
+                      ...c,
+                      outlineOnly,
+                      strokeWidth: outlineOnly ? 12 : undefined,
+                      strokeColor: '#8b5cf6',
+                    }
+                  : c,
+              ),
+            })
             pick(id)
           }}
           template={create && p === persistedPlan ? (id) => create(designPlan(id, '')) : undefined}

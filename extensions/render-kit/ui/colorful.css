@@ -1,0 +1,315 @@
+/* Color is applied to the workspace chrome. Project colors remain editable content. */
+.arlo.editor.workspace {
+  --accent: #7c3aed;
+  --violet: #7c3aed;
+  --hover: #eee7ff;
+  --line: #ded4f3;
+  --workspace: #f0ebfa;
+  --field: #f5f0ff;
+  --white: #30204a;
+  --muted: #655277;
+  color: #30204a;
+  background: #f6f1ff;
+}
+.workspace .workspace-header {
+  background: linear-gradient(110deg, #5022a6, #7839ce 55%, #c44892);
+  color: white;
+  border: 0;
+}
+.workspace .workspace-header .workspace-brand {
+  color: white;
+}
+.workspace .workspace-header .draft-status,
+.workspace .workspace-header .draft-status svg {
+  color: #f3eaff;
+}
+.workspace .workspace-header .project-name {
+  background: #ffffff17;
+  border-color: #ffffff55;
+  color: white;
+}
+.workspace .workspace-header > .ar-icon {
+  background: #ffffff15;
+  color: white;
+}
+.workspace .workspace-header > button:not(.project-name):not(.ar-primary):not(.ar-icon) {
+  background: #ffffffed;
+  color: #542397;
+}
+.workspace .workspace-header > .ar-primary {
+  background: #ffcb69;
+  color: #40220b;
+  box-shadow: 0 4px 14px #36136b44;
+}
+.workspace .workspace-rail {
+  background: #ece3ff;
+  border-color: #d5c3f4;
+}
+.workspace .workspace-rail button {
+  color: #502579;
+  border-radius: 12px;
+}
+.workspace .workspace-rail button:nth-child(2) svg {
+  color: #dc4275;
+}
+.workspace .workspace-rail button:nth-child(3) svg {
+  color: #7c3aed;
+}
+.workspace .workspace-rail button:nth-child(4) svg {
+  color: #007f95;
+}
+.workspace .workspace-rail button:nth-child(5) svg {
+  color: #b66512;
+}
+.workspace .workspace-rail button[aria-pressed='true'] {
+  background: linear-gradient(135deg, #7539cf, #a54bc7);
+  color: white;
+  box-shadow: 0 4px 10px #7539cf33;
+}
+.workspace .workspace-rail button[aria-pressed='true'] svg {
+  color: white;
+}
+.workspace .ar-monitor,
+.workspace .ar-screen {
+  background:
+    radial-gradient(ellipse at 15% 20%, #e3f3fa, transparent 65%),
+    radial-gradient(ellipse at 90% 80%, #fce3ef, transparent 65%), #eee8f8;
+}
+.workspace .ar-monitorbar {
+  background: #faf6ff;
+  color: #5d3b7e;
+}
+.workspace .canvas-selection-bar {
+  background: #f5eeff;
+  border-color: #ddcdf5;
+}
+.workspace .canvas-selection-bar > button,
+.workspace .workspace-bottom-nav > button {
+  background: #ede3fa;
+  color: #4e267e;
+}
+.workspace .task-heading {
+  background: linear-gradient(100deg, #eee3ff, #ffeaf1);
+  color: #54228d;
+}
+.workspace .task-heading button {
+  color: #54228d;
+}
+.workspace .workspace-bottom,
+.workspace .workspace-bottom-nav {
+  background: #f9f3ff;
+}
+.workspace .workspace-bottom-nav button[aria-pressed='true'] {
+  background: #7c3aed;
+  color: white;
+}
+.workspace .page-choice[aria-pressed='true'] {
+  border-color: #8b5cf6;
+  background: #efe6ff;
+}
+.workspace .workspace-pages {
+  background: #f4edff;
+}
+.workspace .tool-grid button {
+  background: #f5edff;
+  border: 1px solid #e3d5f6;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.workspace .tool-grid button:hover {
+  background: #eaddff;
+  border-color: #ad83ed;
+  box-shadow: 0 4px 12px #7c3aed18;
+}
+.workspace .tool-grid canvas {
+  width: 88px;
+  height: 64px;
+}
+.workspace .type-preview strong {
+  color: #8b3bc6;
+}
+.workspace :is(button, a, input, select, textarea, summary):focus-visible {
+  outline-color: #8b5cf6;
+}
+.workspace .ar-primary,
+.workspace .ar-switch button[aria-checked='true']:before {
+  background: #7c3aed;
+}
+.workspace .selection-quick {
+  display: flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: 24px;
+  background: #292333;
+  color: white;
+}
+.workspace .selection-quick button {
+  background: transparent !important;
+  color: white !important;
+  border-radius: 50%;
+}
+.workspace .selection-quick button:hover {
+  background: #ffffff22 !important;
+}
+.workspace .move-title {
+  border: 2px solid #9d57ff;
+  box-shadow: 0 0 0 1px #ffffff88;
+  border-radius: 0;
+  overflow: visible;
+}
+.workspace .selection-corner {
+  position: absolute !important;
+  z-index: 3;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0;
+  border-radius: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.workspace .selection-corner:after {
+  content: '';
+  position: absolute;
+  inset: 17px;
+  border: 1px solid #8b5cf6;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #3c176f33;
+}
+.workspace .selection-corner.nw {
+  left: -22px;
+  top: -22px;
+  right: auto;
+  bottom: auto;
+}
+.workspace .selection-corner.ne {
+  right: -22px;
+  top: -22px;
+  bottom: auto;
+  cursor: nesw-resize;
+}
+.workspace .selection-corner.sw {
+  left: -22px;
+  bottom: -22px;
+  right: auto;
+  top: auto;
+  cursor: nesw-resize;
+}
+.workspace .selection-corner.se {
+  right: -22px;
+  bottom: -22px;
+  top: auto;
+}
+.workspace .selection-corner.east {
+  right: -22px;
+  top: calc(50% - 22px);
+  cursor: ew-resize;
+}
+.workspace .selection-corner.south {
+  left: calc(50% - 22px);
+  bottom: -22px;
+  cursor: ns-resize;
+}
+.workspace .selection-corner.east:after {
+  inset: 14px 19px;
+  border-radius: 3px;
+}
+.workspace .selection-corner.south:after {
+  inset: 19px 14px;
+  border-radius: 3px;
+}
+.workspace .move-title {
+  container-type: size;
+  container-name: selection;
+}
+@container selection (max-width:88px) {
+  .workspace .selection-corner.south {
+    display: none;
+  }
+}
+@container selection (max-height:88px) {
+  .workspace .selection-corner.east {
+    display: none;
+  }
+}
+@container selection (max-width:44px) {
+  .workspace .selection-corner.nw,
+  .workspace .selection-corner.ne,
+  .workspace .selection-corner.sw {
+    display: none;
+  }
+}
+@container selection (max-height:44px) {
+  .workspace .selection-corner.nw,
+  .workspace .selection-corner.ne,
+  .workspace .selection-corner.sw {
+    display: none;
+  }
+}
+.workspace .ar-picture {
+  overflow: visible;
+}
+.workspace .ar-picture > canvas {
+  clip-path: inset(0);
+}
+.workspace .transform-handles > button {
+  background: #e6d6ff;
+  color: #6328b3;
+  border-radius: 24px;
+}
+main.carlo-home {
+  background:
+    radial-gradient(ellipse at 10% 0, #e9ddff, transparent 65%),
+    radial-gradient(ellipse at 100% 50%, #ffe6ed, transparent 65%), #f7f3ff;
+  color: #38214f;
+}
+.carlo-home .ch-header {
+  background: linear-gradient(110deg, #5424aa, #9c3fb5);
+  color: white;
+}
+.carlo-home .ch-start h1 {
+  color: #54228d;
+}
+.carlo-home .ch-preset:nth-child(1) {
+  background: #e7f4ff;
+  border-color: #b8dafa;
+}
+.carlo-home .ch-preset:nth-child(2) {
+  background: #f0e5ff;
+  border-color: #d7bdf7;
+}
+.carlo-home .ch-preset:nth-child(3) {
+  background: #ffe8f0;
+  border-color: #fac4d6;
+}
+.carlo-home .ch-preset:nth-child(4) {
+  background: #fff1d6;
+  border-color: #f3d593;
+}
+.carlo-home .ch-preset:nth-child(5) {
+  background: #def6ee;
+  border-color: #a9dfcc;
+}
+.carlo-home .ch-draft {
+  border: 1px solid #dbc7f0;
+}
+.workspace .canvas-menu {
+  background: #faf5ff;
+}
+@media (max-width: 767px) {
+  .workspace .workspace-rail {
+    background: #ece3ff;
+  }
+  .workspace .workspace-header > .ar-primary {
+    background: #ffcb69;
+    color: #40220b;
+  }
+}

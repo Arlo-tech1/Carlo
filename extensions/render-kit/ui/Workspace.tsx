@@ -36,6 +36,7 @@ export const taskNames = {
   audio: 'Source audio',
   keyframes: 'Keyframes',
   appearance: 'Mask & blend',
+  style: 'Shape & effects',
   tracking: 'Object tracking',
   beats: 'Beat markers',
   brand: 'Brand kit',

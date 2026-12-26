@@ -6,6 +6,7 @@ import './panel.css'
 import './studio.css'
 import './theme.css'
 import './workspace.css'
+import './colorful.css'
 const root = createRoot(document.getElementById('root')!)
 if (import.meta.env.MODE === 'hosted') {
   import('./StudioWeb.tsx').then(({ StudioWeb }) => root.render(<StudioWeb />))

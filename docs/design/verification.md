@@ -1,5 +1,7 @@
 # Carlo workspace review
 
+The later [color and flexible-elements update](color-and-elements.md) adds the colorful theme, on-canvas resize handles, frames and visual effects. The captures below record the initial workspace redesign.
+
 The [audit](feature-audit.md) identifies 233 existing groups of controls and seven additions. The table below gives the implemented destinations for each group. It supplements the original proposed locations. Frequencies in the audit are estimates for general creators.
 
 ## Screens

@@ -1,3 +1,4 @@
+import { ElementStyle } from './ElementStyle.tsx'
 import { DesignTools } from './Design.tsx'
 import { TypeTools } from './TypeTools.tsx'
 import { GradePanel } from './Grade.tsx'
@@ -263,6 +264,7 @@ export function Layers({
   )
   return (
     <>
+      {visual && show('style') && <ElementStyle clip={c} update={update} />}
       {show('keyframes') && p.motionGraphics && !p.design && keyframes}
       {show('text', 'shape', 'crop', 'appearance', 'adjust', 'timing') && (
         <section>

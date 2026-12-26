@@ -1,5 +1,19 @@
 import { useRef, type ReactNode } from 'react'
-import { Clock3, Crop, Diamond, Ellipsis, Layers, Replace, SlidersHorizontal, Type } from 'lucide-react'
+import {
+  Lock,
+  Unlock,
+  Copy,
+  Trash2,
+  WandSparkles,
+  Clock3,
+  Crop,
+  Diamond,
+  Ellipsis,
+  Layers,
+  Replace,
+  SlidersHorizontal,
+  Type,
+} from 'lucide-react'
 import type { Clip } from '../src/plan.ts'
 import { Field } from './Controls.tsx'
 import type { EditTask } from './Workspace.tsx'
@@ -7,6 +21,7 @@ import type { EditTask } from './Workspace.tsx'
 export type LayerTool = EditTask
 
 type Props = {
+  action: (op: 'lock' | 'unlock' | 'duplicate' | 'delete') => void
   selectionTools?: ReactNode
   handleBar: (element: HTMLDivElement | null) => void
   clip?: Clip
@@ -29,6 +44,7 @@ type Props = {
 }
 
 export function CanvasToolbar({
+  action,
   selectionTools,
   handleBar,
   clip,
@@ -54,6 +70,27 @@ export function CanvasToolbar({
   return (
     <div className="canvas-selection-bar" role="group" aria-label="Selected layer actions">
       {selectionTools}
+      {clip && (
+        <div className="selection-quick">
+          <button
+            aria-label={locked ? 'Unlock selection' : 'Lock selection'}
+            onClick={() => action(locked ? 'unlock' : 'lock')}
+          >
+            {locked ? <Unlock /> : <Lock />}
+          </button>
+          <button aria-label="Duplicate selection" disabled={locked} onClick={() => action('duplicate')}>
+            <Copy />
+          </button>
+          <button aria-label="Delete selection" disabled={locked} onClick={() => action('delete')}>
+            <Trash2 />
+          </button>
+        </div>
+      )}
+      {clip && clip.kind !== 'audio' && (
+        <button onClick={() => openTool('style')}>
+          <WandSparkles /> Shape & effects
+        </button>
+      )}
       {clip?.kind === 'shape' && (
         <>
           <button onClick={() => openTool('shape')}>Shape</button>

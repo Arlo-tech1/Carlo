@@ -502,6 +502,7 @@ export function Monitor({
           </div>
           {director && (activeLayer || canPaste || overlapping.length > 1) && !playing && !busy && (
             <CanvasToolbar
+              action={action}
               handleBar={setHandleBar}
               selectionTools={selectionTools}
               clip={(selectedIds?.length ?? 0) > 1 ? undefined : activeLayer}

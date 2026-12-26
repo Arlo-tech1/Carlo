@@ -1,3 +1,4 @@
+import { shapes } from '../src/shapes.ts'
 import { useState, useRef, useEffect } from 'react'
 import {
   Square,
@@ -370,12 +371,7 @@ export function DesignTools({
       {['all', 'shape'].includes(tool) && c.kind === 'shape' && (
         <>
           <div className="ar-row">
-            <Select
-              label="Shape"
-              choices={['rectangle', 'ellipse', 'triangle']}
-              value={c.shape!}
-              set={(shape) => update({ shape })}
-            />
+            <Select label="Shape" choices={shapes} value={c.shape!} set={(shape) => update({ shape })} />
             <label className="ar-field">
               Fill
               <input

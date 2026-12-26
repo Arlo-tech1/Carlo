@@ -1,3 +1,4 @@
+import { shapes } from './shapes.ts'
 import { gradeSchema } from './color.ts'
 import { z } from 'zod'
 
@@ -70,7 +71,20 @@ const media = z
   .strictObject({
     id,
     kind: z.enum(['video', 'image', 'audio', 'text', 'shape']),
-    shape: z.enum(['rectangle', 'triangle', 'ellipse']).optional(),
+    shape: z.enum(shapes).optional(),
+    frameShape: z.enum(shapes).optional(),
+    outlineOnly: z.boolean().optional(),
+    cornerRadius: z.number().min(0).max(0.5).optional(),
+    gradientColor: color.optional(),
+    strokeWidth: z.number().min(0).max(100).optional(),
+    strokeColor: color.optional(),
+    stretchX: z.number().min(0.1).max(4).optional(),
+    stretchY: z.number().min(0.1).max(4).optional(),
+    flipX: z.boolean().optional(),
+    flipY: z.boolean().optional(),
+    visualEffect: z.enum(['none', 'shadow', 'glow', 'blur', 'grayscale', 'sepia']).optional(),
+    effectAmount: z.number().min(0).max(80).optional(),
+    effectColor: color.optional(),
     w: z.int().min(1).max(16384).optional(),
     h: z.int().min(1).max(16384).optional(),
     blend: z

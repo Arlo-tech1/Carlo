@@ -1,3 +1,4 @@
+import { shapePath } from './shapes.ts'
 import type { SKRSContext2D, Canvas } from '@napi-rs/canvas'
 import { clamp } from './plan.ts'
 import type { Clip, Layer, Plan, Cue } from './plan.ts'
@@ -51,6 +52,7 @@ function type(
   align: 'left' | 'center' | 'right' = 'center',
   stagger?: Clip['stagger'],
   at = 0,
+  styled = false,
 ) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -76,9 +78,11 @@ function type(
     ctx.fill()
   }
   ctx.fillStyle = fill
-  ctx.shadowColor = '#000000b0'
-  ctx.shadowOffsetY = size * 0.045
-  ctx.shadowBlur = size * 0.12
+  if (!styled) {
+    ctx.shadowColor = '#000000b0'
+    ctx.shadowOffsetY = size * 0.045
+    ctx.shadowBlur = size * 0.12
+  }
   let index = 0
   lines.forEach((line, i) => {
     const y = (i - (lines.length - 1) / 2) * leading
@@ -167,6 +171,7 @@ function title(ctx: Context, l: Layer, p: Plan) {
     c.align,
     c.stagger,
     l.at,
+    !!c.visualEffect,
   )
 }
 function entrance(ctx: Context, l: Layer, w: number, h: number) {
@@ -239,7 +244,10 @@ function enterLayer(ctx: Context, l: Layer, p: Plan) {
   ctx.translate(l.x * p.width, l.y * p.height)
   ctx.rotate((l.rotation * Math.PI) / 180)
   const scale = l.scale * (l.clip.transition === 'zoom' ? 1 + (1 - l.transition) * 0.32 : 1)
-  ctx.scale(scale, scale)
+  ctx.scale(
+    scale * (l.clip.stretchX ?? 1) * (l.clip.flipX ? -1 : 1),
+    scale * (l.clip.stretchY ?? 1) * (l.clip.flipY ? -1 : 1),
+  )
 }
 type Source = Canvas | HTMLCanvasElement | HTMLVideoElement | HTMLImageElement
 export function draw(ctx: Context, l: Layer, p: Plan, source?: Source) {
@@ -291,6 +299,21 @@ function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering 
   ctx.globalAlpha = l.opacity
   if (c.blend && !feathering) ctx.globalCompositeOperation = c.blend
   enterLayer(ctx, l, p)
+  const strength = c.effectAmount ?? 12
+  if (c.visualEffect === 'shadow' || c.visualEffect === 'glow') {
+    ctx.shadowColor = c.effectColor ?? (c.visualEffect === 'glow' ? '#8b5cf6' : '#000000')
+    ctx.shadowBlur = strength
+    ctx.shadowOffsetY = c.visualEffect === 'shadow' ? strength * 0.5 : 0
+  }
+  const effectFilter =
+    c.visualEffect === 'blur'
+      ? 'blur(' + strength + 'px)'
+      : c.visualEffect === 'grayscale'
+        ? 'grayscale(1)'
+        : c.visualEffect === 'sepia'
+          ? 'sepia(1)'
+          : ''
+  if (effectFilter) ctx.filter = effectFilter
   if (c.motionMask && !feathering) {
     maskShape(ctx, l, p)
     ctx.clip()
@@ -300,15 +323,19 @@ function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering 
     const w = c.w!,
       h = c.h!
     ctx.fillStyle = c.color
-    ctx.beginPath()
-    if (c.shape === 'ellipse') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, 2 * Math.PI)
-    else if (c.shape === 'triangle') {
-      ctx.moveTo(0, -h / 2)
-      ctx.lineTo(w / 2, h / 2)
-      ctx.lineTo(-w / 2, h / 2)
-      ctx.closePath()
-    } else ctx.rect(-w / 2, -h / 2, w, h)
-    ctx.fill()
+    if (c.gradientColor) {
+      const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2)
+      g.addColorStop(0, c.color)
+      g.addColorStop(1, c.gradientColor)
+      ctx.fillStyle = g
+    }
+    shapePath(ctx, c.shape!, w, h, c.cornerRadius)
+    if (!c.outlineOnly) ctx.fill()
+    if (c.strokeWidth) {
+      ctx.strokeStyle = c.strokeColor ?? c.color
+      ctx.lineWidth = c.strokeWidth
+      ctx.stroke()
+    }
   } else if (source) {
     const sw = 'videoWidth' in source ? source.videoWidth : source.width
     const sh = 'videoHeight' in source ? source.videoHeight : source.height
@@ -318,6 +345,10 @@ function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering 
     const fit = (c.fit === 'cover' ? Math.max : Math.min)(p.width / cw, p.height / ch)
     const w = cw * fit,
       h = ch * fit
+    if (c.frameShape) {
+      shapePath(ctx, c.frameShape, w, h, c.cornerRadius)
+      ctx.clip()
+    }
     if (c.mask && c.mask !== 'none') {
       ctx.beginPath()
       if (c.mask === 'circle') ctx.arc(0, 0, Math.min(w, h) / 2, 0, Math.PI * 2)
@@ -333,7 +364,10 @@ function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering 
       ctx.clip()
     }
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
-      ctx.filter = `brightness(${c.brightness}) contrast(${c.contrast}) saturate(${c.saturation})`
+      ctx.filter =
+        effectFilter +
+        ' ' +
+        `brightness(${c.brightness}) contrast(${c.contrast}) saturate(${c.saturation})`
     if ('toBuffer' in source)
       (ctx as SKRSContext2D).drawImage(source, sw * crop.x, sh * crop.y, cw, ch, -w / 2, -h / 2, w, h)
     else
@@ -348,6 +382,12 @@ function drawLayer(ctx: Context, l: Layer, p: Plan, source?: Source, feathering 
         w,
         h,
       )
+    if (c.strokeWidth) {
+      shapePath(ctx, c.frameShape ?? 'rectangle', w, h, c.cornerRadius)
+      ctx.strokeStyle = c.strokeColor ?? c.color
+      ctx.lineWidth = c.strokeWidth * 2
+      ctx.stroke()
+    }
   }
   ctx.restore()
 }

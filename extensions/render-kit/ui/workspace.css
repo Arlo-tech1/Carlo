@@ -1547,59 +1547,33 @@
   }
   .arlo.editor.workspace .workspace-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(4, 44px);
-    grid-template-rows: 44px 44px 44px;
+    grid-template-columns: 44px minmax(0, 1fr) repeat(4, 44px);
+    grid-template-rows: repeat(2, 44px);
+    grid-template-areas:
+      "home name undo redo search more"
+      "status status share share export export";
     gap: 4px;
     padding: 8px;
     min-height: 108px;
   }
+  .workspace-header > .workspace-home-button { grid-area: home; }
   .arlo.editor.workspace .workspace-header > .project-name {
-    grid-column: 2/6;
-    grid-row: 1;
-    max-width: 100%;
+    grid-area: name;
     width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
-  .workspace-header > .workspace-home-button {
-    grid-column: 1;
-    grid-row: 1;
-    width: 44px;
-    min-width: 44px;
-    padding: 8px;
-  }
-  .workspace-header > .ar-icon[aria-label='Undo'] {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .workspace-header > .ar-icon[aria-label='Redo'] {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .workspace-header > button[aria-label='Search features'] {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .workspace-header > button[aria-controls='workspace-more'] {
-    grid-column: 5;
-    grid-row: 1;
-  }
-  .workspace-header > button[aria-controls='workspace-more'] span {
-    display: none;
-  }
+  .workspace-header > .ar-icon[aria-label='Undo'] { grid-area: undo; }
+  .workspace-header > .ar-icon[aria-label='Redo'] { grid-area: redo; }
+  .workspace-header > button[aria-label='Search features'] { grid-area: search; }
+  .workspace-header > button[aria-controls='workspace-more'] { grid-area: more; }
+  .workspace-header > button[aria-controls='workspace-more'] span { display: none; }
   .arlo.editor.workspace .workspace-header > .draft-status {
-    grid-column: 1/3;
-    grid-row: 3;
-    font-size: 11px;
-    white-space: normal;
-    align-items: center;
+    grid-area: status;
+    overflow: hidden;
   }
-  .workspace-header > .share-project {
-    grid-column: 1/3;
-    grid-row: 2;
-  }
-  .workspace-header > .ar-primary {
-    grid-column: 3/6;
-    grid-row: 2;
-  }
+  .workspace-header > .share-project { grid-area: share; }
+  .workspace-header > .ar-primary { grid-area: export; }
   .workspace-header > .ar-primary svg {
     display: none;
   }

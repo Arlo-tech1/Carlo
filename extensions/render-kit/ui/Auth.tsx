@@ -1,17 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Eye, EyeOff, ArrowRight, LockKeyhole } from 'lucide-react'
+import { cloudCurrentUser, cloudSignIn, cloudSignOut, cloudSignUp } from './browserStorage.ts'
 const StudioWeb = lazy(() => import('./StudioWeb.tsx').then((m) => ({ default: m.StudioWeb })))
 import './auth.css'
-
-async function authResponse(response: Response) {
-  const unavailable = 'Carlo could not reach its sign-in service. Try again shortly.'
-  if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    throw Error(response.status === 429 ? 'Too many attempts. Try again later.' : unavailable)
-  }
-  const data = await response.json()
-  if (!response.ok) throw Error(typeof data.error === 'string' ? data.error : unavailable)
-  return data
-}
 
 export function Auth() {
   const [email, setEmail] = useState('')
@@ -20,42 +11,43 @@ export function Auth() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [account, setAccount] = useState<string>()
+  const [creating, setCreating] = useState(false)
   const [error, report] = useState('')
+  const [notice, setNotice] = useState('')
+
   useEffect(() => {
-    const ctl = new AbortController()
-    void fetch('/api/auth', { signal: ctl.signal, credentials: 'same-origin', cache: 'no-store' })
-      .then(async (r) => {
-        const data = await authResponse(r)
-        if (!ctl.signal.aborted) setAccount(data.authenticated ? data.email : undefined)
+    let active = true
+    void cloudCurrentUser()
+      .then((user) => {
+        if (active && user) setAccount(user.email)
       })
       .catch((e) => {
-        if (!ctl.signal.aborted) report(e instanceof Error ? e.message : 'Could not connect.')
+        if (active) report(e instanceof Error ? e.message : 'Could not connect to Carlo cloud.')
       })
       .finally(() => {
-        if (!ctl.signal.aborted) setLoading(false)
+        if (active) setLoading(false)
       })
-    return () => ctl.abort()
+    return () => {
+      active = false
+    }
   }, [])
+
   async function signOut() {
     try {
-      const r = await fetch('/api/auth', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'logout' }),
-      })
-      if (!r.ok) throw Error()
+      await cloudSignOut()
       location.reload()
     } catch {
       window.alert('Could not sign out. Please try again.')
     }
   }
+
   if (account)
     return (
       <Suspense fallback={<p className="boot">Opening Carlo…</p>}>
         <StudioWeb account={{ email: account, signOut }} />
       </Suspense>
     )
+
   return (
     <main className="auth-page">
       <a className="auth-brand" href="./" aria-label="Carlo home">
@@ -66,26 +58,30 @@ export function Auth() {
           <LockKeyhole size={25} />
         </div>
         <h1 id="auth-title">Your next idea starts here.</h1>
-        <p className="auth-intro">Sign in to your Carlo workspace.</p>
+        <p className="auth-intro">
+          {creating ? 'Create an account to keep your projects with you.' : 'Sign in to your Carlo workspace.'}
+        </p>
         <form
           onSubmit={async (event) => {
             event.preventDefault()
             if (busy || loading) return
             setBusy(true)
             report('')
+            setNotice('')
             try {
-              const r = await fetch('/api/auth', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'login', email: email.trim(), password }),
-              })
-              const data = await authResponse(r)
-              if (data.authenticated !== true || typeof data.email !== 'string') {
+              const result = creating
+                ? await cloudSignUp(email.trim(), password)
+                : await cloudSignIn(email.trim(), password)
+              if (result?.user.email) {
+                setPassword('')
+                setAccount(result.user.email)
+              } else if (creating) {
+                setPassword('')
+                setNotice('Check your email to confirm your Carlo account, then sign in.')
+                setCreating(false)
+              } else {
                 throw Error('Carlo could not confirm your sign-in. Try again.')
               }
-              setPassword('')
-              setAccount(data.email)
             } catch (e) {
               report(e instanceof Error ? e.message : 'Could not connect. Try again.')
             } finally {
@@ -111,11 +107,12 @@ export function Auth() {
             <input
               id="login-password"
               type={visible ? 'text' : 'password'}
-              autoComplete="current-password"
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              minLength={8}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
+              placeholder={creating ? 'Create a password' : 'Enter your password'}
               disabled={busy || loading}
             />
             <button
@@ -127,17 +124,26 @@ export function Auth() {
               {visible ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
           </div>
-          {error && (
-            <p className="auth-error" role="alert">
-              {error}
-            </p>
-          )}
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          {notice && <p className="auth-success" role="status">{notice}</p>}
           <button className="auth-submit" disabled={busy || loading} type="submit">
-            {loading ? 'Opening workspace…' : busy ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Opening workspace…' : busy ? 'Connecting…' : creating ? 'Create account' : 'Sign in'}
             {!loading && !busy && <ArrowRight size={18} />}
           </button>
         </form>
-        <p className="auth-footnote">Your projects and media stay on this device.</p>
+        <button
+          className="auth-switch"
+          type="button"
+          disabled={busy || loading}
+          onClick={() => {
+            setCreating(!creating)
+            report('')
+            setNotice('')
+          }}
+        >
+          {creating ? 'Already have an account? Sign in' : 'New to Carlo? Create an account'}
+        </button>
+        <p className="auth-footnote">Your projects sync to this account so you can continue on another device.</p>
       </section>
       <footer className="auth-footer">A little imagination. Something worth making.</footer>
     </main>

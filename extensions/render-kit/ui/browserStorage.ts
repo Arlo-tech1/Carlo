@@ -28,7 +28,7 @@ async function store<T>(key: string, value?: T) {
   })
 }
 type DraftDetails = { updatedAt?: number; thumbnail?: string }
-export type Draft = DraftDetails & { id: string; plan: Plan }
+export type Draft = DraftDetails & { id: string; plan: Plan; cloud?: boolean }
 export type Revision = { time: number; plan: Plan }
 export async function revisions(id: string) {
   return (await store<Revision[]>('history/' + id)) ?? []
@@ -57,6 +57,17 @@ export async function saveDraft(id: string, plan: Plan) {
     tx.onabort = () => reject(tx.error ?? Error('Project save interrupted'))
     tx.oncomplete = () => resolve()
   })
+  if (id !== 'sample' && cloudSession) {
+    try {
+      await syncCloudDraft(id, plan)
+    } catch (error) {
+      window.dispatchEvent(
+        new CustomEvent('arlo-cloud-error', {
+          detail: error instanceof Error ? error.message : 'Cloud sync failed.',
+        }),
+      )
+    }
+  }
 }
 export async function saveDraftThumbnail(id: string, thumbnail: string) {
   const db = await database()
@@ -397,4 +408,270 @@ export async function storeFont(f: File, options?: { label?: string; source?: st
     tx.onabort = () => reject(tx.error ?? Error('Could not save the font.'))
   })
   return saved
+}
+
+type CarloCloudSession = {
+  access_token: string
+  refresh_token: string
+  expires_at: number
+  user: { id: string; email?: string }
+}
+const cloudUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '')
+const cloudKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const cloudBucket = 'carlo-project-media'
+const sessionStorageKey = 'carlo-cloud-session'
+let cloudSession: CarloCloudSession | undefined
+const uploadedAssets = new Set<string>()
+try {
+  const saved = localStorage.getItem(sessionStorageKey)
+  if (saved) cloudSession = JSON.parse(saved) as CarloCloudSession
+} catch {
+  cloudSession = undefined
+}
+
+function persistCloudSession(session?: CarloCloudSession) {
+  if (cloudSession?.user.id !== session?.user.id) uploadedAssets.clear()
+  cloudSession = session
+  try {
+    if (session) localStorage.setItem(sessionStorageKey, JSON.stringify(session))
+    else localStorage.removeItem(sessionStorageKey)
+  } catch {
+    /* Session remains available in memory for this page. */
+  }
+}
+
+async function cloudResponse(response: Response) {
+  let data: Record<string, unknown> = {}
+  try {
+    data = (await response.json()) as Record<string, unknown>
+  } catch {
+    /* Keep the service error generic when the response is not JSON. */
+  }
+  if (!response.ok) {
+    const message = [data.msg, data.message, data.error_description, data.error]
+      .find((value) => typeof value === 'string') as string | undefined
+    throw Error(message || 'Carlo could not reach cloud storage. Try again.')
+  }
+  return data
+}
+
+async function authRequest(path: string, body: Record<string, unknown>) {
+  if (!cloudUrl || !cloudKey) throw Error('Carlo cloud sign-in is not configured yet.')
+  const response = await fetch(cloudUrl + '/auth/v1/' + path, {
+    method: 'POST',
+    headers: { apikey: cloudKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return cloudResponse(response)
+}
+
+function acceptCloudSession(data: Record<string, unknown>) {
+  const user = data.user as CarloCloudSession['user'] | undefined
+  if (typeof data.access_token !== 'string' || typeof data.refresh_token !== 'string' || !user?.id)
+    return undefined
+  const session: CarloCloudSession = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_at: Date.now() / 1000 + Number(data.expires_in || 3600),
+    user,
+  }
+  persistCloudSession(session)
+  return session
+}
+
+let refreshingCloudSession: Promise<CarloCloudSession | undefined> | undefined
+async function refreshCloudSession() {
+  if (refreshingCloudSession) return refreshingCloudSession
+  if (!cloudSession) return undefined
+  refreshingCloudSession = authRequest('token?grant_type=refresh_token', {
+    refresh_token: cloudSession.refresh_token,
+  }).then(acceptCloudSession)
+  try {
+    return await refreshingCloudSession
+  } finally {
+    refreshingCloudSession = undefined
+  }
+}
+
+async function activeCloudSession() {
+  if (!cloudUrl || !cloudKey) throw Error('Carlo cloud sign-in is not configured yet.')
+  if (!cloudSession) return undefined
+  if (cloudSession.expires_at * 1000 < Date.now() + 60_000) {
+    try {
+      return await refreshCloudSession()
+    } catch {
+      persistCloudSession(undefined)
+      return undefined
+    }
+  }
+  return cloudSession
+}
+
+export async function cloudSignIn(email: string, password: string) {
+  const data = await authRequest('token?grant_type=password', { email, password })
+  return acceptCloudSession(data)
+}
+
+export async function cloudSignUp(email: string, password: string) {
+  const data = await authRequest('signup', { email, password })
+  return acceptCloudSession(data)
+}
+
+async function adoptCloudCallback() {
+  if (!cloudUrl || !cloudKey || !window.location.hash) return undefined
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  const access_token = params.get('access_token')
+  const refresh_token = params.get('refresh_token')
+  if (!access_token || !refresh_token) return undefined
+  const response = await fetch(cloudUrl + '/auth/v1/user', {
+    headers: { apikey: cloudKey, Authorization: 'Bearer ' + access_token },
+    cache: 'no-store',
+  })
+  const user = await cloudResponse(response)
+  if (typeof user.id !== 'string' || typeof user.email !== 'string') return undefined
+  const session: CarloCloudSession = {
+    access_token,
+    refresh_token,
+    expires_at: Date.now() / 1000 + Number(params.get('expires_in') || 3600),
+    user: { id: user.id, email: user.email },
+  }
+  persistCloudSession(session)
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+  return session
+}
+
+export async function cloudCurrentUser() {
+  await adoptCloudCallback()
+  const session = await activeCloudSession()
+  if (!session) return undefined
+  const response = await fetch(cloudUrl + '/auth/v1/user', {
+    headers: { apikey: cloudKey!, Authorization: 'Bearer ' + session.access_token },
+    cache: 'no-store',
+  })
+  const user = await cloudResponse(response)
+  if (typeof user.id !== 'string' || typeof user.email !== 'string') {
+    persistCloudSession(undefined)
+    return undefined
+  }
+  return { id: user.id, email: user.email }
+}
+
+export async function cloudSignOut() {
+  const session = await activeCloudSession()
+  try {
+    if (session)
+      await fetch(cloudUrl + '/auth/v1/logout', {
+        method: 'POST',
+        headers: { apikey: cloudKey!, Authorization: 'Bearer ' + session.access_token },
+      })
+  } finally {
+    persistCloudSession(undefined)
+  }
+}
+
+async function cloudRequest(path: string, init: RequestInit = {}) {
+  const session = await activeCloudSession()
+  if (!session) throw Error('Sign in to sync this project.')
+  const headers = new Headers(init.headers)
+  headers.set('apikey', cloudKey!)
+  headers.set('Authorization', 'Bearer ' + session.access_token)
+  const response = await fetch(cloudUrl + path, { ...init, headers })
+  return { response, session }
+}
+
+export async function cloudProjects(): Promise<Draft[]> {
+  const { response } = await cloudRequest(
+    '/rest/v1/carlo_projects?select=id,name,plan,updated_at&order=updated_at.desc',
+    { headers: { Accept: 'application/json' }, cache: 'no-store' },
+  )
+  const rows = (await cloudResponse(response)) as unknown as Array<{
+    id: string
+    name: string
+    plan: Plan
+    updated_at: string
+  }>
+  return rows.map((row) => ({
+    id: row.id,
+    plan: parsePlan(row.plan),
+    updatedAt: new Date(row.updated_at).getTime(),
+    cloud: true,
+  }))
+}
+
+function cloudObjectPath(userId: string, projectId: string, src: string) {
+  return [userId, projectId, src].map((part) => encodeURIComponent(part)).join('/')
+}
+
+async function performCloudDraftSync(id: string, plan: Plan) {
+  if (!cloudSession || id === 'sample') return
+  const session = await activeCloudSession()
+  if (!session) throw Error('Sign in again to sync this project.')
+  const current = parsePlan(syncPages(plan))
+  for (const src of new Set(assetPaths(current))) {
+    const key = session.user.id + '/' + id + '/' + src
+    if (uploadedAssets.has(key)) continue
+    const file = await store<Blob>('asset/' + src)
+    if (!file) throw Error('A project file is missing from this browser. Restore a backup before syncing.')
+    const path = cloudObjectPath(session.user.id, id, src)
+    const { response } = await cloudRequest(
+      '/storage/v1/object/' + cloudBucket + '/' + path,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'true',
+        },
+        body: file,
+      },
+    )
+    await cloudResponse(response)
+    uploadedAssets.add(key)
+  }
+  const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify({
+      id,
+      owner_id: session.user.id,
+      name: current.name,
+      plan: current,
+      updated_at: new Date().toISOString(),
+    }),
+  })
+  await cloudResponse(response)
+}
+
+export async function hydrateCloudDraft(draft: Draft) {
+  const session = await activeCloudSession()
+  if (!session) throw Error('Sign in again to open cloud projects.')
+  const current = parsePlan(draft.plan)
+  for (const src of new Set(assetPaths(current))) {
+    if (await store<Blob>('asset/' + src)) continue
+    const path = cloudObjectPath(session.user.id, draft.id, src)
+    const { response } = await cloudRequest(
+      '/storage/v1/object/authenticated/' + cloudBucket + '/' + path,
+      { cache: 'no-store' },
+    )
+    if (!response.ok) await cloudResponse(response)
+    const file = await response.blob()
+    await store('asset/' + src, file)
+    uploadedAssets.add(session.user.id + '/' + draft.id + '/' + src)
+  }
+  await saveDraft(draft.id, current)
+}
+
+const pendingCloudSync = new Map<string, Promise<void>>()
+export async function syncCloudDraft(id: string, plan: Plan) {
+  if (id === 'sample' || !cloudSession) return
+  const previous = pendingCloudSync.get(id) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(() => performCloudDraftSync(id, plan))
+  pendingCloudSync.set(id, next)
+  try {
+    await next
+  } finally {
+    if (pendingCloudSync.get(id) === next) pendingCloudSync.delete(id)
+  }
 }

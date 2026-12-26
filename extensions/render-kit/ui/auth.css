@@ -181,3 +181,5 @@
     font-size: 27px;
   }
 }
+
+.auth-success{color:#9fe3bc;font-size:.88rem;margin:0}.auth-switch{display:block;margin:1rem auto 0;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}.auth-switch:disabled{opacity:.55;cursor:default}

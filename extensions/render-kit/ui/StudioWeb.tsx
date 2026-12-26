@@ -10,6 +10,9 @@ import {
   saveDraft,
   saveDraftThumbnail,
   revisions,
+  cloudProjects,
+  hydrateCloudDraft,
+  syncCloudDraft,
 } from './browserStorage.ts'
 import type { Draft } from './browserStorage.ts'
 import { ProjectHome } from './ProjectHome.tsx'
@@ -51,9 +54,29 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   }, [projectsOpen])
   async function load() {
     try {
-      const rows = await projects()
-      update(rows)
-      return rows
+      const local = await projects()
+      if (!account) {
+        update(local)
+        return local
+      }
+      try {
+        const cloud = await cloudProjects()
+        const merged = new Map(cloud.map((row) => [row.id, row]))
+        for (const draft of local) {
+          const remote = merged.get(draft.id)
+          if (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0)) merged.set(draft.id, draft)
+        }
+        const rows = [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+        update(rows)
+        return rows
+      } catch (error) {
+        report(
+          'Cloud drafts could not load. Local drafts are still available. ' +
+            (error instanceof Error ? error.message : ''),
+        )
+        update(local)
+        return local
+      }
     } catch {
       report('Browser storage is unavailable. Enable site data to import and save media.')
       return []
@@ -64,10 +87,18 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     const currentId = window.history.state?.carloProject
     void load().then((rows) => {
       const previous = rows.find((row) => row.id === currentId)
-      if (previous) open(previous)
+      if (previous) void resumeDraft(previous)
       if (!previous && currentId === 'sample') open({ id: 'sample', plan: demo })
       setLoading(false)
     })
+  }, [])
+  useEffect(() => {
+    const failed = (event: Event) => {
+      const message = (event as CustomEvent<string>).detail
+      report(message || 'Cloud sync failed. Your local draft is still saved.')
+    }
+    window.addEventListener('arlo-cloud-error', failed)
+    return () => window.removeEventListener('arlo-cloud-error', failed)
   }, [])
   function enter(id: string, plan: Plan) {
     window.history.replaceState({ ...window.history.state, carloProject: id }, '')
@@ -75,6 +106,22 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     showProjects(false)
     releaseFiles()
     open({ id, plan })
+  }
+  async function resumeDraft(draft: Draft) {
+    await transfer(async () => {
+      if (draft.cloud) await hydrateCloudDraft(draft)
+      else if (account) {
+        try {
+          await syncCloudDraft(draft.id, draft.plan)
+        } catch (error) {
+          report(
+            'Opened this device’s copy, but cloud sync failed. ' +
+              (error instanceof Error ? error.message : ''),
+          )
+        }
+      }
+      enter(draft.id, draft.plan)
+    })
   }
   async function launch(id: string, plan: Plan) {
     await transfer(async () => {
@@ -85,6 +132,16 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   function restoreFile(file: File) {
     void transfer(async () => {
       const project = await restore(file)
+      if (account) {
+        try {
+          await syncCloudDraft(project.id, project.plan)
+        } catch (error) {
+          report(
+            'Restored on this device, but cloud sync failed. ' +
+              (error instanceof Error ? error.message : ''),
+          )
+        }
+      }
       enter(project.id, project.plan)
     })
   }
@@ -107,7 +164,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         problem={problem}
         account={account}
         create={(plan) => void launch(crypto.randomUUID(), plan)}
-        resume={(draft) => enter(draft.id, draft.plan)}
+        resume={(draft) => void resumeDraft(draft)}
         restore={restoreFile}
         sample={() => enter('sample', list.find((row) => row.id === 'sample')?.plan ?? demo)}
       />

@@ -590,13 +590,16 @@ export async function cloudProjects(): Promise<Draft[]> {
     plan: Plan & { _carloSyncing?: boolean }
     updated_at: string
   }>
-  return rows.map((row) => ({
-    id: row.id,
-    plan: parsePlan(row.plan),
-    updatedAt: new Date(row.updated_at).getTime(),
-    cloud: true,
-    syncing: row.plan?._carloSyncing === true,
-  }))
+  return rows.map((row) => {
+    const { _carloSyncing, ...plan } = row.plan
+    return {
+      id: row.id,
+      plan: parsePlan(plan),
+      updatedAt: new Date(row.updated_at).getTime(),
+      cloud: true,
+      syncing: _carloSyncing === true,
+    }
+  })
 }
 
 function cloudObjectPath(userId: string, projectId: string, src: string) {

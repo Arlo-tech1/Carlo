@@ -32,6 +32,7 @@ import { positionClip } from './timeline.ts'
 import type { Clip, Plan } from '../src/plan.ts'
 import type { Inspector } from './Captions.tsx'
 import type { Operation } from '../src/edits.ts'
+import type { EditTask } from './Workspace.tsx'
 export function DesignRail({
   plan: p,
   edit,
@@ -151,7 +152,7 @@ export function DesignRail({
         </IconButton>
         {picked.length > 1 && (
           <button
-            disabled={picked.some((v) => v.locked)}
+            disabled={!picked.length || picked.some((v) => v.locked)}
             aria-label={
               picked.every((v) => v.group && v.group === picked[0].group)
                 ? 'Ungroup layers'
@@ -167,6 +168,7 @@ export function DesignRail({
         )}
         <IconButton
           label={picked.some((v) => v.locked) ? 'Unlock position' : 'Lock position'}
+          disabled={!picked.length}
           click={() => group(picked.some((v) => v.locked) ? 'unlock' : 'lock')}
         >
           {picked.some((v) => v.locked) ? <Lock /> : <LockOpen />}
@@ -195,10 +197,14 @@ export function DesignRail({
             </button>
           </>
         )}
-        <IconButton label="Move up" disabled={i === p.clips.length - 1 || c.locked} click={() => move(1)}>
+        <IconButton
+          label="Move up"
+          disabled={!selected || i === p.clips.length - 1 || c.locked}
+          click={() => move(1)}
+        >
           <ArrowUp />
         </IconButton>
-        <IconButton label="Move down" disabled={i === 0 || c.locked} click={() => move(-1)}>
+        <IconButton label="Move down" disabled={!selected || i === 0 || c.locked} click={() => move(-1)}>
           <ArrowDown />
         </IconButton>
         <IconButton
@@ -210,7 +216,7 @@ export function DesignRail({
         </IconButton>
         <IconButton
           label="Remove layer"
-          disabled={c.id === 'Blank canvas' || c.locked}
+          disabled={!selected || c.id === 'Blank canvas' || c.locked}
           click={() => action({ type: 'delete' })}
         >
           <Trash2 />
@@ -263,7 +269,9 @@ export function DesignTools({
   update,
   error,
   plan,
+  tool = 'all',
 }: {
+  tool?: EditTask
   c: Clip
   update: (patch: Partial<Clip>) => void
   error: (s: string) => void
@@ -313,8 +321,8 @@ export function DesignTools({
   }
   return (
     <>
-      {['image', 'video'].includes(c.kind) && (
-        <details className="tool-options" data-layer-tool="crop">
+      {['all', 'crop'].includes(tool) && ['image', 'video'].includes(c.kind) && (
+        <details className="tool-options" data-layer-tool="crop" open={tool === 'crop' || undefined}>
           <summary>Crop source</summary>
           <small>
             Trim the source edges, then fit the remaining picture to the canvas. Original media stays
@@ -359,7 +367,7 @@ export function DesignTools({
           </fieldset>
         </details>
       )}
-      {c.kind === 'shape' && (
+      {['all', 'shape'].includes(tool) && c.kind === 'shape' && (
         <>
           <div className="ar-row">
             <Select
@@ -384,44 +392,45 @@ export function DesignTools({
           </div>
         </>
       )}
-      {(plan.design || c.kind === 'image' || c.kind === 'video') && (
-        <div className="ar-row">
-          <Select
-            label="Blend mode"
-            choices={[
-              'source-over',
-              'multiply',
-              'screen',
-              'overlay',
-              'soft-light',
-              'darken',
-              'lighten',
-              'difference',
-            ]}
-            value={c.blend ?? 'source-over'}
-            names={[
-              'Normal',
-              'Multiply',
-              'Screen',
-              'Overlay',
-              'Soft light',
-              'Darken',
-              'Lighten',
-              'Difference',
-            ]}
-            set={(blend) => update({ blend })}
-          />
-          {['image', 'video'].includes(c.kind) && (
+      {['all', 'appearance'].includes(tool) &&
+        (plan.design || c.kind === 'image' || c.kind === 'video') && (
+          <div className="ar-row">
             <Select
-              label="Mask"
-              value={c.mask ?? 'none'}
-              choices={['none', 'circle', 'rounded', 'diamond', 'oval']}
-              set={(mask) => update({ mask })}
+              label="Blend mode"
+              choices={[
+                'source-over',
+                'multiply',
+                'screen',
+                'overlay',
+                'soft-light',
+                'darken',
+                'lighten',
+                'difference',
+              ]}
+              value={c.blend ?? 'source-over'}
+              names={[
+                'Normal',
+                'Multiply',
+                'Screen',
+                'Overlay',
+                'Soft light',
+                'Darken',
+                'Lighten',
+                'Difference',
+              ]}
+              set={(blend) => update({ blend })}
             />
-          )}
-        </div>
-      )}
-      {browserBuild && c.kind === 'image' && (
+            {['image', 'video'].includes(c.kind) && (
+              <Select
+                label="Mask"
+                value={c.mask ?? 'none'}
+                choices={['none', 'circle', 'rounded', 'diamond', 'oval']}
+                set={(mask) => update({ mask })}
+              />
+            )}
+          </div>
+        )}
+      {['all', 'appearance'].includes(tool) && browserBuild && c.kind === 'image' && (
         <details className="tool-options">
           <summary>
             <Scissors />

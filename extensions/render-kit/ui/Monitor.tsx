@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { compositionEditorPlan } from './compositions.ts'
 import { CanvasToolbar } from './CanvasToolbar.tsx'
 import type { LayerTool } from './CanvasToolbar.tsx'
@@ -9,7 +10,7 @@ import { isMotionLayer, motionPointKeys } from './motionPath.ts'
 import type { MotionPoint } from './motionPath.ts'
 import type { Director } from './director.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { MouseEvent, PointerEvent } from 'react'
+import type { MouseEvent, PointerEvent, ReactNode } from 'react'
 import { selectedSet } from './cut.ts'
 import {
   Play,
@@ -39,6 +40,11 @@ import type { Plan, Clip, Key } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
 type Props = {
+  selectionTools?: ReactNode
+  zoom: number
+  surfaceKey: string
+  openMenu: () => void
+  deselect: () => void
   director?: Director
   openComposition?: string
   selected?: string
@@ -67,6 +73,11 @@ type Props = {
   onPlay: (v: boolean) => void
 }
 export function Monitor({
+  selectionTools,
+  zoom,
+  surfaceKey,
+  openMenu,
+  deselect,
   director,
   openComposition,
   movie,
@@ -98,6 +109,8 @@ export function Monitor({
     [muted, mute] = useState(false),
     [guides, guide] = useState(false)
   const [failure, fail] = useState('')
+  const [handleBar, setHandleBar] = useState<HTMLDivElement | null>(null)
+
   const [snapGuides, showSnapGuides] = useState<{ x?: number; y?: number }>()
   const area = useRef<HTMLDivElement>(null)
   const pending = useRef<
@@ -178,7 +191,11 @@ export function Monitor({
     else motionError('This layer cannot store another motion keyframe.')
   }
   const [editTextRequest, requestTextEdit] = useState(0)
-  const [menu, setMenu] = useState<{ x: number; y: number; selection?: string }>()
+  const [menu, setMenu] = useState<{ selection?: string }>()
+  useEffect(() => {
+    setMenu(undefined)
+    showLayerPicker(false)
+  }, [surfaceKey])
   const more = useRef<HTMLButtonElement>(null)
   const activeLayer =
     director && !playing && !busy
@@ -291,7 +308,7 @@ export function Monitor({
     const add = multiSelect || event.shiftKey || event.metaKey || event.ctrlKey
     const cycle = event.altKey && hits.length > 1
     const clickId = cycle ? hits[(hits.indexOf(selected ?? '') + 1) % hits.length] : (hits[0] ?? outline)
-    if (!clickId) return
+    if (!clickId) return deselect()
     // The visible pixel decides a click. The active outline remains a drag target,
     // including when its layer is behind another layer or has transparent pixels.
     const dragId = !add && !cycle && outline === selected ? (outline ?? clickId) : clickId
@@ -374,24 +391,15 @@ export function Monitor({
     const hit = hits.includes(selected ?? '') ? selected : (hits[0] ?? outline)
     if (!hit && !canPaste) return
     event.preventDefault()
+    flushSync(openMenu)
     if (hit && hit !== selected) select?.(hit, false)
-    const rect = area.current!.getBoundingClientRect()
-    setMenu({
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-      selection: hit,
-    })
+    setMenu({ selection: hit })
   }
   function openMore() {
     if (menu) return setMenu(undefined)
-    const anchor = more.current!.getBoundingClientRect()
-    const screen = area.current!.getBoundingClientRect()
+    flushSync(openMenu)
     showLayerPicker(false)
-    setMenu({
-      x: anchor.right - screen.left - 225,
-      y: anchor.bottom - screen.top + 4,
-      selection: activeLayer?.id,
-    })
+    setMenu({ selection: activeLayer?.id })
   }
   function closeMenu(restoreFocus = false) {
     setMenu(undefined)
@@ -416,90 +424,87 @@ export function Monitor({
   return (
     <div className="ar-work">
       <div className="ar-monitor">
-        <div className="ar-monitorbar">
-          <h3>{p.design ? 'Canvas' : p.motionGraphics ? 'Motion' : 'Player'}</h3>
-          <span className="monitor-dimensions">
-            {director
-              ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
-              : movie
-                ? movie.width + ' × ' + movie.height
-                : 'Offline render'}
-          </span>
-          <span className="ar-push" />
-          {!p.design && (
-            <label className="canvas-background" title="Canvas background color">
-              <input
-                type="color"
-                aria-label="Canvas background color"
-                value={p.background}
-                onChange={(e) => setBackground(e.currentTarget.value)}
-              />
-              <span>Background</span>
-            </label>
-          )}
-          {director && (
-            <button
-              aria-pressed={draftQuality}
-              title="Reduce preview resolution for smoother editing"
-              onClick={() => setDraftQuality(!draftQuality)}
-            >
-              Draft preview
+        <div className="monitor-actions" key={activeLayer?.kind ?? 'canvas'}>
+          <div className="ar-monitorbar">
+            {!p.design && <h3>{p.motionGraphics ? 'Motion' : 'Player'}</h3>}
+            <button type="button" onClick={deselect} title="Select canvas background">
+              Canvas
             </button>
-          )}
-          {dirty && <small className="ar-warn">Changes pending</small>}
-          {!director && (
-            <button className={dirty ? 'ar-highlight' : ''} disabled={busy} onClick={run}>
-              <RefreshCw />
-              {dirty ? 'Update preview' : movie ? 'Refresh' : 'Build preview'}
-            </button>
-          )}
-          {director && (
-            <IconButton active={before} label="Compare original colours" click={() => compare(!before)}>
-              <Columns2 />
+            <span className="monitor-dimensions">
+              {director
+                ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
+                : movie
+                  ? movie.width + ' × ' + movie.height
+                  : 'Offline render'}
+            </span>
+            <span className="ar-push" />
+            {(!p.design || !activeLayer) && (
+              <label className="canvas-background" title="Canvas background color">
+                <input
+                  type="color"
+                  aria-label="Canvas background color"
+                  value={p.background}
+                  onChange={(e) => setBackground(e.currentTarget.value)}
+                />
+                <span>Background</span>
+              </label>
+            )}
+            {director && (
+              <button
+                aria-pressed={draftQuality}
+                title="Reduce preview resolution for smoother editing"
+                onClick={() => setDraftQuality(!draftQuality)}
+              >
+                Draft preview
+              </button>
+            )}
+            {dirty && <small className="ar-warn">Changes pending</small>}
+            {!director && (
+              <button className={dirty ? 'ar-highlight' : ''} disabled={busy} onClick={run}>
+                <RefreshCw />
+                {dirty ? 'Update preview' : movie ? 'Refresh' : 'Build preview'}
+              </button>
+            )}
+            {director && (
+              <IconButton active={before} label="Compare original colours" click={() => compare(!before)}>
+                <Columns2 />
+              </IconButton>
+            )}
+            {director && (
+              <IconButton
+                label="Transform on canvas"
+                active={transform}
+                click={() => setTransform(!transform)}
+              >
+                <Move />
+              </IconButton>
+            )}
+            {motionTools && (
+              <button
+                type="button"
+                className="motion-path-toggle"
+                aria-label="Motion paths"
+                title="Show motion paths"
+                aria-pressed={showMotionPaths}
+                onClick={() => {
+                  if (showMotionPaths) previewMotion()
+                  setMotionPaths(!showMotionPaths)
+                }}
+              >
+                <Route />
+                <span>Motion paths</span>
+              </button>
+            )}
+            <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
+              <Scan />
             </IconButton>
-          )}
-          {director && (
-            <IconButton
-              label="Transform on canvas"
-              active={transform}
-              click={() => setTransform(!transform)}
-            >
-              <Move />
-            </IconButton>
-          )}
-          {motionTools && (
-            <button
-              type="button"
-              className="motion-path-toggle"
-              aria-label="Motion paths"
-              title="Show motion paths"
-              aria-pressed={showMotionPaths}
-              onClick={() => {
-                if (showMotionPaths) previewMotion()
-                setMotionPaths(!showMotionPaths)
-              }}
-            >
-              <Route />
-              <span>Motion paths</span>
-            </button>
-          )}
-          <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
-            <Scan />
-          </IconButton>
-          {director && <small className="canvas-tip">Click to select · Drag to move</small>}
-        </div>
-        <div
-          className={'ar-screen' + (editMotion ? ' is-motion-editing' : '')}
-          ref={area}
-          onPointerDown={(event) => {
-            if (event.target !== event.currentTarget) return
-            setMenu(undefined)
-            showLayerPicker(false)
-          }}
-        >
+            {director && <small className="canvas-tip">Click to select · Drag to move</small>}
+          </div>
           {director && (activeLayer || canPaste || overlapping.length > 1) && !playing && !busy && (
             <CanvasToolbar
-              clip={activeLayer}
+              handleBar={setHandleBar}
+              selectionTools={selectionTools}
+              clip={(selectedIds?.length ?? 0) > 1 ? undefined : activeLayer}
               motionGraphics={p.motionGraphics && !p.design}
               openFonts={openFonts}
               locked={selectionLocked}
@@ -510,60 +515,88 @@ export function Monitor({
               moreButton={more}
               menuOpen={!!menu}
               showOverlap={() => {
+                flushSync(openMenu)
                 setMenu(undefined)
                 showLayerPicker(!layerPicker)
               }}
               showMore={openMore}
               editText={() => requestTextEdit((n) => n + 1)}
               update={updateLayer}
-              openTool={openLayerTool}
+              openTool={(tool) => {
+                closeMenu()
+                openLayerTool(tool)
+              }}
               replace={replaceLayer}
               replacing={replacingLayer}
             />
           )}
-          {layerPicker && overlapping.length > 1 && !playing && !busy && (
-            <div
-              className="canvas-layer-picker"
-              ref={picker}
-              id={pickerId}
-              style={{ top: (overlapButton.current?.parentElement?.offsetHeight ?? 43) + 16 }}
-              role="group"
-              aria-label="Overlapping layers"
-              onKeyDown={(event) => {
-                event.stopPropagation()
-                if (event.key === 'Escape') closeLayerPicker()
-              }}
-            >
-              <div>
-                <strong>Overlapping layers</strong>
-                <IconButton label="Close layer picker" click={closeLayerPicker}>
-                  <X />
-                </IconButton>
-              </div>
-              <ul>
-                {overlapping.map((id) => {
-                  const clip = p.clips.find((item) => item.id === id)!
-                  return (
-                    <li key={id}>
-                      <button
-                        type="button"
-                        aria-pressed={selected === id}
-                        onClick={() => {
-                          select?.(id, false)
-                          closeLayerPicker()
-                        }}
-                      >
-                        <span>{clip.id}</span>
-                        <small>{clip.kind}</small>
-                        {clip.locked && <Lock aria-label="Locked" />}
-                        {selected === id && <Check aria-hidden="true" />}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+        </div>
+        {layerPicker && overlapping.length > 1 && !playing && !busy && (
+          <div
+            className="canvas-layer-picker"
+            ref={picker}
+            id={pickerId}
+            role="group"
+            aria-label="Overlapping layers"
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Escape') closeLayerPicker()
+            }}
+          >
+            <div>
+              <strong>Overlapping layers</strong>
+              <IconButton label="Close layer picker" click={closeLayerPicker}>
+                <X />
+              </IconButton>
             </div>
-          )}
+            <ul>
+              {overlapping.map((id) => {
+                const clip = p.clips.find((item) => item.id === id)!
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      aria-pressed={selected === id}
+                      onClick={() => {
+                        select?.(id, false)
+                        closeLayerPicker()
+                      }}
+                    >
+                      <span>{clip.id}</span>
+                      <small>{clip.kind}</small>
+                      {clip.locked && <Lock aria-label="Locked" />}
+                      {selected === id && <Check aria-hidden="true" />}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+        {menu && !playing && !busy && (!menu.selection || menu.selection === selected) && (
+          <CanvasActionMenu
+            selection={
+              menu.selection
+                ? { name: menu.selection, locked: selectionLocked, kind: activeLayer?.kind }
+                : undefined
+            }
+            openTool={openLayerTool}
+            canPaste={canPaste}
+            action={action}
+            close={closeMenu}
+            overlap={overlapping.length > 1 ? () => showLayerPicker(true) : undefined}
+          />
+        )}
+        <div
+          className={'ar-screen' + (editMotion ? ' is-motion-editing' : '')}
+          ref={area}
+          onPointerDown={(event) => {
+            if (event.target !== event.currentTarget) return
+            setMenu(undefined)
+            showLayerPicker(false)
+            deselect()
+          }}
+        >
           <button className="exit-expanded" onClick={() => area.current?.classList.remove('expanded')}>
             Close
           </button>
@@ -588,7 +621,7 @@ export function Monitor({
               }}
               style={{
                 aspectRatio: p.width + '/' + p.height,
-                width: 'min(100cqw, ' + (100 * p.width) / p.height + 'cqh)',
+                width: 'calc(min(100cqw, ' + (100 * p.width) / p.height + 'cqh) * ' + zoom + ')',
               }}
             >
               {director ? (
@@ -649,6 +682,8 @@ export function Monitor({
               {director &&
                 handles.map((c) => (
                   <TitleMove
+                    handleBar={handleBar}
+                    openPosition={() => openLayerTool('position')}
                     key={c.id + ':' + frame}
                     plan={p}
                     selection={{
@@ -690,19 +725,9 @@ export function Monitor({
               <p>{busy ? 'Preparing your preview…' : 'Build a preview to review playback.'}</p>
             </div>
           )}
-          {menu && !playing && !busy && (!menu.selection || menu.selection === selected) && (
-            <CanvasActionMenu
-              anchor={menu}
-              selection={menu.selection ? { name: menu.selection, locked: selectionLocked } : undefined}
-              canPaste={canPaste}
-              action={action}
-              close={closeMenu}
-              overlap={overlapping.length > 1 ? () => showLayerPicker(true) : undefined}
-            />
-          )}
-          {before && <strong className="original-label">Original colours</strong>}
-          {failure && <span role="alert">{failure}</span>}
         </div>
+        {before && <strong className="compare-status">Original colours</strong>}
+        {failure && <span role="alert">{failure}</span>}
         <div className="ar-transport">
           <div className="ar-code">
             {clock(frame, p.rate)} <span>/ {clock(count, p.rate)}</span>

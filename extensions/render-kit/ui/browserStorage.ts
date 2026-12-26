@@ -1,6 +1,7 @@
 import { fixture } from './scenery.ts'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
+import { syncPages } from './pages.ts'
 import demoData from './demo.json' with { type: 'json' }
 
 export const demo = parsePlan(demoData)
@@ -175,6 +176,8 @@ export async function hasAsset(src: string) {
 function assetPaths(plan: Plan) {
   return [
     ...plan.clips.flatMap((clip) => [clip.src, clip.fontFile]),
+    ...(plan.pages?.flatMap((page) => page.canvas.clips.flatMap((clip) => [clip.src, clip.fontFile])) ??
+      []),
     ...(plan.brand?.logos.map((logo) => logo.src) ?? []),
     ...(plan.brand?.fonts.map((font) => font.fontFile) ?? []),
   ].filter((src): src is string => !!src && !fixtures.has(src))
@@ -183,7 +186,7 @@ export function hasImportedMedia(plan: Plan) {
   return assetPaths(plan).length > 0
 }
 async function archive(plan: Plan) {
-  const p = parsePlan(plan)
+  const p = parsePlan(syncPages(plan))
   const files: Blob[] = []
   const manifest = []
   for (const src of new Set(assetPaths(p))) {
@@ -201,6 +204,27 @@ async function archive(plan: Plan) {
 }
 export async function backupSize(plan: Plan) {
   return (await archive(plan)).size
+}
+export async function shareProject(plan: Plan): Promise<string> {
+  const file = new File([await archive(plan)], plan.name.replace(/[^\p{L}\p{N} _.-]/gu, '_') + '.arlo', {
+    type: 'application/octet-stream',
+  })
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: plan.name })
+      return 'Project shared'
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') return 'Sharing cancelled'
+      // Some browsers lose transient activation while preparing large projects.
+      if (!(cause instanceof DOMException && cause.name === 'NotAllowedError')) throw cause
+    }
+  }
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = file.name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  return 'Portable project downloaded. Share the .arlo file with its media.'
 }
 export async function backup(plan: Plan, projectId?: string) {
   const blob = await archive(plan)
@@ -246,7 +270,8 @@ export async function restore(file: File) {
     offset += size
   }
   if (offset !== file.size || required.size) throw invalid
-  for (const c of p.clips) {
+  const allClips = [...p.clips, ...(p.pages?.flatMap((page) => page.canvas.clips) ?? [])]
+  for (const c of allClips) {
     if (c.src) c.src = names.get(c.src) ?? c.src
     if (c.fontFile) {
       c.fontFile = names.get(c.fontFile) ?? c.fontFile
@@ -271,7 +296,7 @@ export async function restore(file: File) {
     tx.onabort = () => reject(tx.error)
     tx.oncomplete = () => resolve()
     for (const [key, blob] of assets) s.add(blob, 'asset/' + key)
-    for (const c of [...p.clips, ...(p.brand?.fonts ?? [])]) {
+    for (const c of [...allClips, ...(p.brand?.fonts ?? [])]) {
       if (c.fontFile && c.font && assets.has(c.fontFile)) {
         const face: SavedFont = {
           font: c.font,

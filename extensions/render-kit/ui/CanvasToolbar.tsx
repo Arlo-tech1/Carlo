@@ -1,11 +1,14 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Clock3, Crop, Diamond, Ellipsis, Layers, Replace, SlidersHorizontal, Type } from 'lucide-react'
 import type { Clip } from '../src/plan.ts'
 import { Field } from './Controls.tsx'
+import type { EditTask } from './Workspace.tsx'
 
-export type LayerTool = 'position' | 'crop' | 'timing' | 'keyframes'
+export type LayerTool = EditTask
 
 type Props = {
+  selectionTools?: ReactNode
+  handleBar: (element: HTMLDivElement | null) => void
   clip?: Clip
   motionGraphics?: boolean
   openFonts: () => void
@@ -26,6 +29,8 @@ type Props = {
 }
 
 export function CanvasToolbar({
+  selectionTools,
+  handleBar,
   clip,
   motionGraphics,
   openFonts,
@@ -48,6 +53,32 @@ export function CanvasToolbar({
   const media = clip?.kind === 'image' || clip?.kind === 'video'
   return (
     <div className="canvas-selection-bar" role="group" aria-label="Selected layer actions">
+      {selectionTools}
+      {clip?.kind === 'shape' && (
+        <>
+          <button onClick={() => openTool('shape')}>Shape</button>
+          <div className="canvas-number">
+            <Field
+              label="Canvas shape width"
+              value={clip.w!}
+              min={1}
+              max={16384}
+              disabled={locked}
+              set={(w) => update({ w })}
+            />
+          </div>
+          <div className="canvas-number">
+            <Field
+              label="Canvas shape height"
+              value={clip.h!}
+              min={1}
+              max={16384}
+              disabled={locked}
+              set={(h) => update({ h })}
+            />
+          </div>
+        </>
+      )}
       {clip?.kind === 'text' && (
         <>
           <button
@@ -79,6 +110,16 @@ export function CanvasToolbar({
               disabled={locked}
             />
           </div>
+          <select
+            aria-label="Canvas text alignment"
+            value={clip.align ?? 'center'}
+            disabled={locked}
+            onChange={(event) => update({ align: event.target.value as Clip['align'] })}
+          >
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
         </>
       )}
       {(clip?.kind === 'text' || clip?.kind === 'shape') && (
@@ -123,7 +164,13 @@ export function CanvasToolbar({
           >
             <Crop /> <span>Crop</span>
           </button>
+          <button type="button" onClick={() => openTool('adjust')}>
+            <SlidersHorizontal /> Adjust
+          </button>
         </>
+      )}
+      {(clip?.kind === 'image' || clip?.kind === 'shape') && (
+        <button onClick={() => openTool('position')}>Opacity</button>
       )}
       {clip?.kind === 'audio' && (
         <div className="canvas-number">
@@ -137,6 +184,16 @@ export function CanvasToolbar({
             disabled={locked}
           />
         </div>
+      )}
+      {(clip?.kind === 'video' || clip?.kind === 'audio') && (
+        <button
+          type="button"
+          aria-pressed={clip.mute}
+          disabled={locked}
+          onClick={() => update({ mute: !clip.mute })}
+        >
+          Mute
+        </button>
       )}
       {(clip?.kind === 'video' || clip?.kind === 'audio') && (
         <button type="button" title="Timing" aria-label="Timing" onClick={() => openTool('timing')}>
@@ -187,6 +244,7 @@ export function CanvasToolbar({
       >
         <Ellipsis /> <span>More</span>
       </button>
+      <div ref={handleBar} className="transform-handles" />
     </div>
   )
 }

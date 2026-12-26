@@ -13,15 +13,15 @@ import { unique } from './cut.ts'
 import type { Inspector } from './Captions.tsx'
 import './project-tools.css'
 
-type Props = Inspector & { selected: string; select: (id: string) => void }
+type Props = Inspector & { selected: string; select: (id: string) => void; only?: string }
 const emptyBrand: NonNullable<Plan['brand']> = { colors: [], logos: [], fonts: [] }
 
 export function ProjectTools(props: Props) {
   return (
     <div className="carlo-project-tools">
-      <TrackingTools {...props} />
-      <BeatTools {...props} />
-      <BrandTools {...props} />
+      {(!props.only || props.only === 'tracking') && <TrackingTools {...props} />}
+      {(!props.only || props.only === 'beats') && <BeatTools {...props} />}
+      {(!props.only || props.only === 'brand') && <BrandTools {...props} />}
     </div>
   )
 }
@@ -63,7 +63,7 @@ function BeatTools({ plan, frame, edit, error }: Props) {
     }
   }
   return (
-    <details className="tool-options">
+    <details className="tool-options" open>
       <summary>Beat markers</summary>
       {!!sounds.length && (
         <div className="ar-row">
@@ -173,7 +173,7 @@ function TrackingTools({ plan, selected, frame, edit, seek, error }: Props) {
     }
   }
   return (
-    <details className="tool-options">
+    <details className="tool-options" open>
       <summary>Object tracking</summary>
       {!target || !videos.length ? (
         <small>Select a graphic or text layer that overlaps an imported video.</small>
@@ -261,6 +261,8 @@ function BrandLogo({ src, label }: { src: string; label: string }) {
 }
 
 function BrandTools({ plan, frame, selected, select, edit, error }: Props) {
+  const [query, search] = useState('')
+  const matches = (value: string) => value.toLowerCase().includes(query.toLowerCase().trim())
   const brand = plan.brand ?? emptyBrand
   const [color, setColor] = useState(plan.background)
   const [importing, setImporting] = useState(false)
@@ -317,8 +319,15 @@ function BrandTools({ plan, frame, selected, select, edit, error }: Props) {
     })
   }
   return (
-    <details className="tool-options">
+    <details className="tool-options" open>
       <summary>Brand kit</summary>
+      <input
+        type="search"
+        aria-label="Search brand assets"
+        placeholder="Find a color, logo or font"
+        value={query}
+        onChange={(event) => search(event.target.value)}
+      />
       <div className="ar-row">
         <input
           type="color"
@@ -333,7 +342,7 @@ function BrandTools({ plan, frame, selected, select, edit, error }: Props) {
           Save color
         </button>
       </div>
-      {brand.colors.map((value) => (
+      {brand.colors.filter(matches).map((value) => (
         <div className="ar-row" key={value}>
           <span className="brand-color" style={{ background: value }} aria-label={value} />
           <button onClick={() => edit({ background: value, transparent: false })}>Background</button>
@@ -364,36 +373,40 @@ function BrandTools({ plan, frame, selected, select, edit, error }: Props) {
           }}
         />
       </label>
-      {brand.logos.map((logo) => (
-        <div className="ar-row" key={logo.src}>
-          <BrandLogo {...logo} />
-          <button aria-label={'Use ' + logo.label} onClick={() => useLogo(logo)}>
-            {logo.label}
-          </button>
-          <button
-            aria-label={'Remove ' + logo.label}
-            onClick={() => edit({ brand: { ...brand, logos: brand.logos.filter((v) => v !== logo) } })}
-          >
-            ×
-          </button>
-        </div>
-      ))}
+      {brand.logos
+        .filter((logo) => matches(logo.label))
+        .map((logo) => (
+          <div className="ar-row" key={logo.src}>
+            <BrandLogo {...logo} />
+            <button aria-label={'Use ' + logo.label} onClick={() => useLogo(logo)}>
+              {logo.label}
+            </button>
+            <button
+              aria-label={'Remove ' + logo.label}
+              onClick={() => edit({ brand: { ...brand, logos: brand.logos.filter((v) => v !== logo) } })}
+            >
+              ×
+            </button>
+          </div>
+        ))}
       <button disabled={clip?.kind !== 'text' || brand.fonts.length >= 20} onClick={saveFont}>
         Save selected font
       </button>
-      {brand.fonts.map((font) => (
-        <div className="ar-row" key={font.font + (font.fontFile ?? '')}>
-          <button disabled={clip?.locked || clip?.kind !== 'text'} onClick={() => apply(font)}>
-            {font.fontLabel ?? font.font}
-          </button>
-          <button
-            aria-label={'Remove ' + (font.fontLabel ?? font.font)}
-            onClick={() => edit({ brand: { ...brand, fonts: brand.fonts.filter((v) => v !== font) } })}
-          >
-            ×
-          </button>
-        </div>
-      ))}
+      {brand.fonts
+        .filter((font) => matches(font.fontLabel ?? font.font))
+        .map((font) => (
+          <div className="ar-row" key={font.font + (font.fontFile ?? '')}>
+            <button disabled={clip?.locked || clip?.kind !== 'text'} onClick={() => apply(font)}>
+              {font.fontLabel ?? font.font}
+            </button>
+            <button
+              aria-label={'Remove ' + (font.fontLabel ?? font.font)}
+              onClick={() => edit({ brand: { ...brand, fonts: brand.fonts.filter((v) => v !== font) } })}
+            >
+              ×
+            </button>
+          </div>
+        ))}
     </details>
   )
 }

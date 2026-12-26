@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { PointerEvent } from 'react'
 import type { Clip, Layer, Plan } from '../src/plan.ts'
 import { clamp } from '../src/plan.ts'
@@ -9,6 +10,8 @@ import { Lock, Move, RotateCw, Scaling } from 'lucide-react'
 type Pose = Pick<Layer, 'x' | 'y' | 'scale' | 'rotation'>
 type Drag = { box: DOMRect; pointer: number; mode: string; x: number; y: number }
 type Props = {
+  handleBar: HTMLDivElement | null
+  openPosition: () => void
   plan: Plan
   selection: Layer
   director: Director
@@ -20,6 +23,8 @@ type Props = {
   editRequest?: number
 }
 export function TitleMove({
+  handleBar,
+  openPosition,
   plan,
   selection,
   director,
@@ -231,19 +236,45 @@ export function TitleMove({
           />
         ) : (
           selected &&
-          (c.locked ? (
-            <Lock aria-label="Position locked" />
-          ) : showHandles ? (
-            <>
-              <Move data-move-handle="" aria-label={'Move layer ' + c.id} />
-              <i data-mode="rotate" title="Rotate">
-                <RotateCw />
-              </i>
-              <i data-mode="scale" title="Drag to resize" aria-label={'Resize layer ' + c.id}>
-                <Scaling />
-              </i>
-            </>
-          ) : null)
+          handleBar &&
+          createPortal(
+            c.locked ? (
+              <span>
+                <Lock aria-label="Position locked" /> Locked
+              </span>
+            ) : showHandles ? (
+              <>
+                <button
+                  type="button"
+                  data-move-handle=""
+                  aria-label={'Move layer ' + c.id}
+                  title="Drag to move"
+                  onClick={openPosition}
+                >
+                  <Move />
+                </button>
+                <button
+                  type="button"
+                  data-mode="rotate"
+                  aria-label="Rotate"
+                  title="Drag to rotate"
+                  onClick={openPosition}
+                >
+                  <RotateCw />
+                </button>
+                <button
+                  type="button"
+                  data-mode="scale"
+                  title="Drag to resize"
+                  aria-label={'Resize layer ' + c.id}
+                  onClick={openPosition}
+                >
+                  <Scaling />
+                </button>
+              </>
+            ) : null,
+            handleBar,
+          )
         )}
       </div>
     </>

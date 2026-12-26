@@ -26,7 +26,7 @@ export function Assistant({
   apply: (v: Plan) => void
   close: () => void
 }) {
-  const modal = useRef<HTMLDialogElement>(null)
+  const modal = useRef<HTMLElement>(null)
   const controller = useRef<AbortController | undefined>(undefined)
   const [source] = useState(p)
   const recordings = p.clips.filter((c) => c.kind === 'video' || c.kind === 'audio')
@@ -59,10 +59,9 @@ export function Assistant({
   const reviewing = !!requested.length
   useEffect(() => {
     const el = modal.current!
-    el.showModal()
+    el.querySelector<HTMLTextAreaElement>('textarea')?.focus()
     return () => {
       controller.current?.abort()
-      el.close()
     }
   }, [])
   function stop() {
@@ -128,13 +127,21 @@ export function Assistant({
     }
   }
   return (
-    <dialog ref={modal} className="carlo" aria-labelledby="carlo-title" onCancel={close}>
+    <section
+      ref={modal}
+      className="carlo workspace-utility"
+      aria-labelledby="carlo-title"
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape') close()
+      }}
+    >
       <div className="ar-row carlo-head">
         <span>
           <Sparkles size={19} />
         </span>
         <div>
-          <strong id="carlo-title">Carlo</strong>
+          <h2 id="carlo-title">Carlo</h2>
           <div>Editing assistant</div>
         </div>
         <span className="ar-push" />
@@ -307,6 +314,6 @@ export function Assistant({
           </>
         )}
       </div>
-    </dialog>
+    </section>
   )
 }

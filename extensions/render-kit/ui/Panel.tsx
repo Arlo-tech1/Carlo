@@ -1,11 +1,17 @@
 import { resizedCopy } from './variants.ts'
+import { Pages } from './Pages.tsx'
+import { syncPages, pageList } from './pages.ts'
+import { shareProject } from './browserStorage.ts'
+import { designPlan } from './design.ts'
+import { WorkspaceRail, FeatureSearch, TaskHeading, taskNames } from './Workspace.tsx'
+import type { AddTool, EditTask } from './Workspace.tsx'
+import { Undo2, Redo2, Search, Share2, Ellipsis } from 'lucide-react'
 import { ProjectTools } from './ProjectTools.tsx'
 import { makeComposition, copyComposition, updateCompositions } from './compositions.ts'
 import { Assistant } from './Assistant.tsx'
 import { Sparkles } from 'lucide-react'
 import { DesignRail } from './Design.tsx'
 import { shapeClip } from './design.ts'
-import { PenTool, Clapperboard } from 'lucide-react'
 import { checkLocks, selectedSet, unique, uniqueLayerName } from './cut.ts'
 import { Library } from './Library.tsx'
 import { Tracks } from './Tracks.tsx'
@@ -79,7 +85,7 @@ const batchSizes = [
   { id: 'Square', width: 1080, height: 1080 },
 ] as const
 type BatchSize = (typeof batchSizes)[number]['id']
-type BatchResult = { id: BatchSize; href?: string; name?: string; message: string }
+type BatchResult = { id: string; href?: string; name?: string; message: string }
 const tabs = ['Layers', 'Captions', 'Output'] as const
 const icons = [Stack, CC, SlidersHorizontal]
 const clean = (s: string) => s.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Composition'
@@ -105,7 +111,9 @@ export function Panel({
   manage,
   home,
   account,
+  create,
 }: {
+  create?: (plan: Plan) => void
   initial: Plan
   endpoint?: string
   projectId?: string
@@ -129,18 +137,67 @@ export function Panel({
   const previews = usePreviews(p)
   const [playing, setPlaying] = useState(false)
   const [assistant, ask] = useState(false)
-  const [drawer, toggle] = useState(false)
-  const [mediaVisible, showMedia] = useState(true)
-  const [inspectorVisible, showInspector] = useState(true)
+  const [mediaVisible, showMedia] = useState(false)
+  const [inspectorVisible, showInspector] = useState(false)
+  const [addTool, setAddTool] = useState<AddTool>('Media')
+  const [editTask, setEditTask] = useState<EditTask>('all')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
+  const [zoom, setZoom] = useState(1)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const toolbarTrigger = useRef<HTMLElement | null>(null)
+  function closeTasks() {
+    setMoreOpen(false)
+    showMedia(false)
+    showInspector(false)
+    showFonts(false)
+    setSearchOpen(false)
+    ask(false)
+    showHelp(false)
+    toolbarTrigger.current?.focus({ preventScroll: true })
+  }
+  function openTask(task: EditTask | 'Captions' | 'Output') {
+    ask(false)
+    showHelp(false)
+    if (!searchOpen && !moreOpen)
+      toolbarTrigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+    showMedia(false)
+    showFonts(false)
+    setSearchOpen(false)
+    setMoreOpen(false)
+    if (task === 'Captions' || task === 'Output') choose(task)
+    else {
+      choose('Layers')
+      setEditTask(task)
+    }
+    showInspector(true)
+    requestAnimationFrame(() => inspectorScroll.current?.scrollTo(0, 0))
+  }
+  function openAdd(tool: AddTool) {
+    ask(false)
+    showHelp(false)
+    if (!searchOpen && !moreOpen)
+      toolbarTrigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setAddTool(tool)
+    showInspector(false)
+    showFonts(false)
+    setSearchOpen(false)
+    setMoreOpen(false)
+    showMedia(!(mediaVisible && addTool === tool))
+  }
   const [naming, nameMode] = useState(false)
   const [focusCue, focus] = useState<{ index: number; typing: boolean }>()
-  const help = useRef<HTMLDialogElement>(null)
+  const [helpOpen, showHelp] = useState(false)
   const inspector = useRef<HTMLElement>(null)
   const inspectorScroll = useRef<HTMLDivElement>(null)
   const [past, history] = useState<Plan[]>([]),
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
-  const [selected, select] = useState(p.clips.find((clip) => !clip.sceneParent)?.id ?? p.clips[0].id)
+  const [selected, select] = useState('')
   const [openComposition, setOpenComposition] = useState<string>()
   const selectedScene = p.clips.find((clip) => clip.id === selected && clip.scene)
   const editingScene = p.clips.find((clip) => clip.scene && clip.scene === openComposition)
@@ -181,9 +238,18 @@ export function Panel({
   const fontTrigger = useRef<HTMLElement>(null)
   const textLayer = p.clips.find((clip) => clip.id === selected && clip.kind === 'text')
   function openFontPanel() {
+    ask(false)
+    showHelp(false)
     if (fontsOpen) return
-    fontTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    toggle(false)
+    fontTrigger.current = searchOpen
+      ? toolbarTrigger.current
+      : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    showMedia(false)
+    showInspector(false)
+    setSearchOpen(false)
+    setMoreOpen(false)
     showFonts(true)
   }
   function closeFontPanel() {
@@ -191,12 +257,7 @@ export function Panel({
     fontTrigger.current?.focus({ preventScroll: true })
   }
   function openMediaPanel() {
-    if (fontsOpen) {
-      showFonts(false)
-      if (window.innerWidth <= 1000) toggle(true)
-      else showMedia(true)
-    } else if (window.innerWidth <= 1000) toggle(!drawer)
-    else showMedia(!mediaVisible)
+    openAdd('Media')
   }
   const [extra, multi] = useState<string[]>([])
   const [multiMode, multiple] = useState(false)
@@ -218,8 +279,7 @@ export function Panel({
   }
 
   useEffect(() => {
-    if (!p.clips.some((c) => c.id === selected))
-      select(p.clips.find((c) => !c.sceneParent)?.id ?? p.clips[0].id)
+    if (selected && !p.clips.some((c) => c.id === selected)) select('')
     if (openComposition && !p.clips.some((c) => c.scene === openComposition))
       setOpenComposition(undefined)
   }, [selected, p, openComposition])
@@ -284,7 +344,10 @@ export function Panel({
         error((e as Error).message)
         return
       }
-    if (changes.captions && changes.captions.length !== p.captions.length) focus(undefined)
+    commitPlan({ ...p, ...changes })
+  }
+  function commitPlan(next: Plan) {
+    if (next.captions.length !== p.captions.length) focus(undefined)
     player.current?.pause()
     director?.pause()
     const field = document.activeElement,
@@ -297,7 +360,7 @@ export function Panel({
       history((old) => [...old.slice(-79), p])
     lastChange.current = { time: now, field }
     ahead([])
-    setPlan({ ...p, ...changes })
+    setPlan(syncPages(next))
     error('')
   }
   function restorePlan(next: Plan) {
@@ -433,7 +496,7 @@ export function Panel({
     player.current?.pause()
     director?.pause()
     if (!preview) {
-      choose('Output')
+      openTask('Output')
     }
     try {
       if (director) {
@@ -534,9 +597,16 @@ export function Panel({
       current.current = ''
     }
   }
-  async function runBatch() {
-    if (!director || current.current || !batchSizesSelected.length) return
-    const variants = batchSizes.filter((size) => batchSizesSelected.includes(size.id))
+  async function runBatch(allPages = false) {
+    if (!director || current.current || (!allPages && !batchSizesSelected.length)) return
+    const variants: { id: string; width: number; height: number; canvas?: Plan }[] = allPages
+      ? pageList(p).map((page, index) => ({
+          id: 'Page ' + (index + 1),
+          width: page.canvas.width,
+          height: page.canvas.height,
+          canvas: page.canvas,
+        }))
+      : batchSizes.filter((size) => batchSizesSelected.includes(size.id))
     const ctl = (cancel.current = new AbortController())
     current.current = 'batch'
     working('export')
@@ -545,7 +615,9 @@ export function Panel({
     error('')
     show(undefined)
     const started = performance.now()
-    const options = { ...settings, from: png ? frame : from, to: png ? frame + 1 : to }
+    const options = allPages
+      ? { ...settings, format: 'png' as const, scale: 1 as const, from: 0, to: 1 }
+      : { ...settings, from: png ? frame : from, to: png ? frame + 1 : to }
     function save(item: BatchResult) {
       showBatchResults((results) => [...results.filter((result) => result.id !== item.id), item])
     }
@@ -557,7 +629,7 @@ export function Panel({
         save({ id: size.id, message: 'Rendering' })
         const runner = new Director()
         try {
-          const variant = resizedCopy(p, size.width, size.height)
+          const variant = size.canvas ?? resizedCopy(p, size.width, size.height)
           const review = await preflight(variant, range(variant, options))
           ctl.signal.throwIfAborted()
           if (review.errors.length) throw Error(review.errors.join('\n'))
@@ -583,7 +655,7 @@ export function Panel({
             exact,
           )
           ctl.signal.throwIfAborted()
-          if (!png)
+          if (!png && !allPages)
             await (
               await import('./encode.ts')
             ).inspectVideo(blob, variant, range(variant, options), exact)
@@ -593,7 +665,12 @@ export function Panel({
           save({
             id: size.id,
             href,
-            name: clean(name) + '-' + size.id.toLowerCase() + '.' + format,
+            name:
+              clean(name) +
+              '-' +
+              size.id.toLowerCase().replaceAll(' ', '-') +
+              '.' +
+              (allPages ? 'png' : format),
             message: 'Ready',
           })
         } catch (cause) {
@@ -699,13 +776,15 @@ export function Panel({
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return
+      if (e.defaultPrevented || document.querySelector('dialog[open],.project-screen')) return
       if (e.key === 'Escape' && fontsOpen) {
         closeFontPanel()
         return
       }
       if (e.key === 'Escape') {
-        toggle(false)
+        setMoreOpen(false)
+        if (moreOpen || searchOpen || helpOpen || assistant || mediaVisible || inspectorVisible)
+          closeTasks()
         multiple(false)
         multi([])
       }
@@ -757,7 +836,7 @@ export function Panel({
         timelineAction(e.key === 'Delete' ? { type: 'delete' } : { type: 'split', at: frame })
       } else if (p.design && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault()
-        if (picked.some((c) => c.locked)) return
+        if (!picked.length || picked.some((c) => c.locked)) return
         const delta =
           (e.shiftKey ? 10 : 1) / (e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? p.width : p.height)
         const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
@@ -808,8 +887,7 @@ export function Panel({
     select(id)
     focus(undefined)
     choose('Layers')
-    showInspector(true)
-    toggle(false)
+    if (inspectorVisible) setEditTask('all')
   }
   function addCanvasCopies(layers: Clip[], start: number) {
     if (!layers.length) return
@@ -963,9 +1041,7 @@ export function Panel({
     }
   }
   function openCanvasTool(tool: LayerTool) {
-    choose('Layers')
-    showInspector(true)
-    toggle(false)
+    openTask(tool)
     focus(undefined)
     requestAnimationFrame(() => {
       const controls = inspector.current?.querySelector<HTMLElement>('[data-layer-tool="' + tool + '"]')
@@ -989,10 +1065,11 @@ export function Panel({
     }
   }
   function perform(op: Operation, style?: Clip['animation']) {
+    if (!selected && op.type !== 'title') return
     if (selectedScene && op.type === 'duplicate') return duplicateComposition(selectedScene)
     if (selectedScene && op.type === 'split') return error('Open the composition to split its layers.')
     try {
-      const next = changeLayer(p, selected, op)
+      const next = changeLayer(p, selected || p.clips[0].id, op)
       if (p.design && op.type === 'duplicate') {
         const copy = next.plan.clips.find((c) => c.id === next.selected)!,
           original = p.clips.find((c) => c.id === selected)!
@@ -1094,75 +1171,182 @@ export function Panel({
         ).values(),
       ]
     : []
+  const featureGroups: [EditTask | 'Captions' | 'Output', string][] = [
+    [
+      'all',
+      'Layers|Selected layer|Layer name|Layer stack|Create composition|Open composition|Duplicate composition',
+    ],
+    [
+      'text',
+      'Title text|Text alignment|Line height|Size · px|Fill|Typeface|Entrance|Frames|Motion presets|Save motion preset|Import presets|Export presets|Staggered text|Animate by|Delay|Duration|Rise',
+    ],
+    ['shape', 'Shape|Width|Height|Shape fill'],
+    [
+      'position',
+      'Transform|Scale|Opacity|Position X|Position Y|Rotation|Reset transform and motion keys|Fit|Bring forward|Send backward',
+    ],
+    ['crop', 'Crop source|Crop left %|Crop right %|Crop top %|Crop bottom %|Reset crop'],
+    [
+      'adjust',
+      'Adjust|Brightness|Contrast|Saturation|Reset color|Colour grade|Cinema|Amber|Blue hour|Mono|Matte|Reset grade|Import LUT|Curves|Exposure|Temperature|Tint|Shadows|Highlights|Hue|Lightness|Intensity',
+    ],
+    [
+      'timing',
+      'Timing & layer order|Start · frame|Restore edges|Trim to in|Trim to out|Speed & curves|Playback speed|Apply speed curve|Rush|Slow focus|Ramp up|Extract audio',
+    ],
+    ['audio', 'Source audio|Mute|Gain|Pan|Fade in|Fade out'],
+    [
+      'appearance',
+      'Blend mode|Mask|Animated mask|Mask shape|Mask center X|Mask center Y|Mask width|Mask height|Mask feather|Portrait cutout|Remove background',
+    ],
+    [
+      'keyframes',
+      'Keyframes|Property|Add key|Previous key|Next key|Value|Easing|Delete key|Copy animation|Paste at playhead|Custom easing and speed graph|Segment starts at|Apply curve|Reset curve',
+    ],
+    [
+      'tracking',
+      'Object tracking|Tracking video|Capture start frame|Mark tracking point|Track and attach|Cancel tracking',
+    ],
+    ['beats', 'Beat markers|Beat source|Detect beats|Add marker at playhead|Remove marker|Clear markers'],
+    ['brand', 'Brand kit|Brand color|Save color|Background|Layer fill|Add brand logo|Save selected font'],
+    [
+      'Captions',
+      'Captions|Auto captions|Spoken audio|Transcribe clip|Replace captions in clip|Burn in captions|Highlight spoken words|Word colour|Style|Offset|Apply offset|Import SRT or VTT|Append imports after last caption|Add caption at playhead|Find captions|Save SRT|Save VTT|Split at playhead|Merge with next|Delete caption|First frame|End excl.|Use even spacing',
+    ],
+    [
+      'Output',
+      'Output|Export|Export all pages (PNG)|Export frame|Export settings|File name|Format|Resolution|Check export|Encode every frame|Quality|Batch export|Export selected sizes|Export range|Last frame (included)|Set in|Set out|Include source audio|Master gain',
+    ],
+  ]
+  const featureCommands = searchOpen
+    ? featureGroups
+        .flatMap(([task, labels]) =>
+          labels.split('|').map((name) => ({
+            name: name + (name === 'First frame' ? ' · captions' : ''),
+            detail: String(task === 'Captions' || task === 'Output' ? task : taskNames[task]),
+            run: () => {
+              openTask(task)
+              requestAnimationFrame(() => {
+                const nodes = [
+                  ...(inspector.current?.querySelectorAll<HTMLElement>(
+                    'button, input, select, textarea, summary, label',
+                  ) ?? []),
+                ]
+                const node = nodes.find(
+                  (el) =>
+                    (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().toLowerCase() ===
+                    name.toLowerCase(),
+                )
+                let parent = node?.parentElement
+                while (parent && parent !== inspector.current) {
+                  if (parent instanceof HTMLDetailsElement) parent.open = true
+                  parent = parent.parentElement
+                }
+                if (node instanceof HTMLDetailsElement) node.open = true
+                if (node?.tagName === 'SUMMARY' && node.parentElement instanceof HTMLDetailsElement)
+                  node.parentElement.open = true
+                node?.scrollIntoView({ block: 'nearest' })
+                node?.focus({ preventScroll: true })
+              })
+            },
+          })),
+        )
+        .concat([
+          {
+            name: 'Canvas zoom · Fit canvas',
+            detail: 'View',
+            run: () => {
+              closeTasks()
+              document.querySelector<HTMLSelectElement>('.canvas-view-controls select')?.focus()
+            },
+          },
+          ...(p.design
+            ? [
+                {
+                  name: 'Pages · Add, duplicate, rename, reorder or delete',
+                  detail: 'Page actions',
+                  run: () => {
+                    closeTasks()
+                    const options = document.querySelector<HTMLDetailsElement>('.page-options')
+                    if (options) {
+                      options.open = true
+                      options.querySelector('summary')?.focus()
+                    }
+                  },
+                },
+              ]
+            : []),
+          {
+            name: 'Fonts · browse and import fonts',
+            detail: 'Catalog, Saved, Device, Style and Character set',
+            run: openFontPanel,
+          },
+          ...(['Templates', 'Elements', 'Text', 'Media', 'Audio', 'Transitions'] as AddTool[]).map(
+            (tool) => ({
+              name: tool + ' library',
+              detail: 'Add and find assets',
+              run: () => openAdd(tool),
+            }),
+          ),
+          {
+            name: 'Projects · backup, restore and recovery',
+            detail: 'On-device project management',
+            run: () => {
+              closeTasks()
+              manage?.(p)
+            },
+          },
+          {
+            name: 'Keyboard shortcuts',
+            detail: 'Help',
+            run: () => {
+              closeTasks()
+              showHelp(true)
+            },
+          },
+          {
+            name: 'Carlo',
+            detail: 'Editing assistant',
+            run: () => {
+              closeTasks()
+              ask(true)
+            },
+          },
+        ])
+    : []
   return (
     <div
       className={
-        'arlo editor' +
+        'arlo editor workspace' +
         (p.design ? ' design-mode' : '') +
         (p.transparent ? ' alpha' : '') +
-        (drawer ? ' drawer-open' : '') +
         (fontsOpen ? ' fonts-open' : '') +
+        (searchOpen ? ' search-open' : '') +
+        (assistant || helpOpen || moreOpen ? ' utility-open' : '') +
+        (layersOpen ? ' layers-open' : '') +
         (mediaVisible ? '' : ' media-closed') +
         (inspectorVisible ? '' : ' inspector-closed')
       }
       style={{ '--sidebar': width + 'px' } as React.CSSProperties}
     >
-      <header inert={!!director && !!active}>
-        <svg viewBox="0 0 36 32" width="31" height="29" aria-hidden="true">
-          <path d="M1 30 16 2h7L9 30Z" fill="#0d9488" />
-          <path d="m18 12 5-10 13 28h-9Z" fill="#0f766e" />
-          <path d="m14 30 5-10 5 10Z" fill="#99e1d7" />
-        </svg>
-        <strong>Arlo Studio</strong>
-        {account && (
-          <IconButton label="Sign out" disabled={!!active || saved === 'Saving…'} click={account.signOut}>
-            <LogOut />
-          </IconButton>
-        )}
-        {home && (
-          <IconButton
-            label="Home"
-            disabled={!!active || p !== persistedPlan}
-            click={() => {
-              director?.pause()
-              home(projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')))
-            }}
-          >
-            <House />
-          </IconButton>
-        )}
-        {manage && (
-          <button
-            disabled={!!active || saved === 'Saving…'}
-            className="project-chooser"
-            aria-label="Projects"
-            title="Projects"
-            onClick={() => {
-              director?.pause()
-              manage(p)
-            }}
-          >
-            <FolderOpen />
-            <span>Projects</span>
-          </button>
-        )}
-        <i />
+      <header inert={!!director && !!active} className="workspace-header">
+        <strong className="workspace-brand">Arlo Studio</strong>
         {naming ? (
           <input
             className="project-name"
             aria-label="Project name"
-            maxLength={180}
             autoFocus
+            maxLength={180}
             defaultValue={p.name}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') {
-                e.currentTarget.value = p.name
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+              if (event.key === 'Escape') {
+                event.currentTarget.value = p.name
                 nameMode(false)
               }
             }}
-            onBlur={(e) => {
-              const value = e.target.value.trim()
+            onBlur={(event) => {
+              const value = event.currentTarget.value.trim()
               if (value && value !== p.name) {
                 edit({ name: value })
                 rename(clean(value))
@@ -1176,8 +1360,14 @@ export function Panel({
             <Pencil />
           </button>
         )}
-        <small className="draft-status" title={lastSaved?.toLocaleString()}>
-          <FolderCheck size={14} />
+        <IconButton label="Undo" click={undo} disabled={!past.length}>
+          <Undo2 />
+        </IconButton>
+        <IconButton label="Redo" click={redo} disabled={!future.length}>
+          <Redo2 />
+        </IconButton>
+        <small className="draft-status" role="status" title={lastSaved?.toLocaleString()}>
+          <FolderCheck />
           <span>{saved}</span>
           {saved === 'Saved on device' && lastSaved && (
             <time>{lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
@@ -1185,103 +1375,193 @@ export function Panel({
         </small>
         <span className="ar-push" />
         <button
-          className="panel-toggle"
-          aria-label={!fontsOpen && (mediaVisible || drawer) ? 'Hide media panel' : 'Show media panel'}
-          aria-pressed={!fontsOpen && (mediaVisible || drawer)}
-          onClick={openMediaPanel}
+          onClick={() => {
+            toolbarTrigger.current = document.activeElement as HTMLElement
+            closeTasks()
+            setSearchOpen(true)
+            setMoreOpen(false)
+          }}
+          aria-label="Search features"
         >
-          <PanelLeft />
-          <span>Media</span>
-        </button>
-        <button
-          className="panel-toggle"
-          aria-label={inspectorVisible ? 'Hide editing panel' : 'Show editing panel'}
-          aria-pressed={inspectorVisible}
-          onClick={() => showInspector(!inspectorVisible)}
-        >
-          <SlidersHorizontal />
-          <span>Edit</span>
+          <Search />
+          <span>Search</span>
         </button>
         {director && (
           <button
-            className="ask-carlo"
-            aria-label="Carlo"
-            title="Carlo · Editing assistant"
-            onClick={() => {
-              director.pause()
-              ask(true)
-            }}
-          >
-            <Sparkles />
-            <span>Carlo</span>
-          </button>
-        )}
-        {director && (
-          <button
-            className="design-button"
-            aria-pressed={!!p.design}
-            aria-label={p.design ? 'Timeline mode' : 'Design mode'}
-            onClick={() => {
-              edit({ design: !p.design })
-              setting({ format: p.design ? formats[0] : 'png' })
-              choose('Layers')
-              toggle(false)
-              focus(undefined)
-            }}
-          >
-            {p.design ? <Clapperboard /> : <PenTool />}
-            <span>{p.design ? 'Timeline' : 'Design'}</span>
-          </button>
-        )}
-        <IconButton label="Keyboard shortcuts" click={() => help.current?.showModal()}>
-          <Keyboard />
-        </IconButton>
-        {director && (
-          <button
-            className="save-plan backup-shortcut"
-            aria-label="Download full project backup"
-            title="Download full project with media"
-            disabled={backingUp}
+            className="share-project"
+            disabled={sharing}
             onClick={async () => {
-              setBackingUp(true)
+              setMoreOpen(false)
+              setSharing(true)
+              setShareMessage('Preparing portable project…')
               try {
-                await backup(p, projectId)
-              } catch (e) {
-                error(String(e))
-                showInspector(true)
+                setShareMessage(await shareProject(p))
+              } catch (cause) {
+                error(String(cause))
+                setShareMessage('')
               } finally {
-                setBackingUp(false)
+                setSharing(false)
               }
             }}
           >
-            <Download />
-            <span>Backup</span>
+            <Share2 />
+            <span>{sharing ? 'Preparing…' : 'Share'}</span>
           </button>
         )}
-        <button
-          className="save-plan"
-          title="Download settings only. Choose Backup to include media."
-          aria-label="Save plan"
-          onClick={copy}
-        >
-          <Save />
-          <span>Save plan</span>
-        </button>
-        <button
-          className="ar-primary"
-          disabled={!!active}
-          onClick={() => {
-            toggle(false)
-            showInspector(true)
-            choose('Output')
-            void run()
-          }}
-        >
+        <button className="ar-primary" disabled={!!active} onClick={() => void run()}>
           <ArrowUpFromLine />
           {png ? 'Export frame' : 'Export'}
         </button>
+        <button
+          aria-label="More"
+          aria-expanded={moreOpen}
+          aria-controls="workspace-more"
+          onClick={(event) => {
+            toolbarTrigger.current = event.currentTarget
+            closeTasks()
+            setMoreOpen(!moreOpen)
+          }}
+        >
+          <Ellipsis />
+          <span>More</span>
+        </button>
       </header>
+      {(shareMessage || issue) && (
+        <div className="workspace-message" role={issue ? 'alert' : 'status'}>
+          <span>{issue || shareMessage}</span>
+          <button
+            aria-label="Dismiss message"
+            onClick={() => {
+              error('')
+              setShareMessage('')
+            }}
+          >
+            <X />
+          </button>
+        </div>
+      )}
       <main inert={!!director && !!active}>
+        {moreOpen && (
+          <section
+            className="workspace-more workspace-utility"
+            id="workspace-more"
+            aria-label="More project actions"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setMoreOpen(false)
+            }}
+          >
+            <div className="task-heading">
+              <h2>More</h2>
+              <button aria-label="Close More" onClick={() => setMoreOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <h3>Project</h3>
+            <div className="workspace-command-grid">
+              {home && (
+                <button
+                  disabled={!!active || p !== persistedPlan}
+                  onClick={() => {
+                    director?.pause()
+                    home(
+                      projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')),
+                    )
+                  }}
+                >
+                  <House />
+                  Home
+                </button>
+              )}
+              {manage && (
+                <button
+                  disabled={!!active || saved === 'Saving…'}
+                  onClick={() => {
+                    director?.pause()
+                    setMoreOpen(false)
+                    manage(p)
+                  }}
+                >
+                  <FolderOpen />
+                  Projects
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  copy()
+                  setMoreOpen(false)
+                }}
+                title="Download settings only. Choose Backup to include media."
+              >
+                <Save />
+                Save plan
+              </button>
+              {director && (
+                <button
+                  disabled={backingUp}
+                  onClick={async () => {
+                    setMoreOpen(false)
+                    setBackingUp(true)
+                    try {
+                      await backup(p, projectId)
+                    } catch (cause) {
+                      error(String(cause))
+                    } finally {
+                      setBackingUp(false)
+                    }
+                  }}
+                >
+                  <Download />
+                  Backup
+                </button>
+              )}
+              <button onClick={() => openTask('Output')}>Output</button>
+              {director && <button onClick={() => openTask('brand')}>Brand kit</button>}
+            </div>
+            <h3>Tools and account</h3>
+            <div className="workspace-command-grid">
+              <button onClick={openMediaPanel}>
+                <PanelLeft />
+                Media
+              </button>
+              <button onClick={() => openAdd('Transitions')}>Transitions</button>
+              <button onClick={() => openTask('all')}>
+                <SlidersHorizontal />
+                Edit
+              </button>
+              {director && (
+                <button
+                  onClick={() => {
+                    closeTasks()
+                    setMoreOpen(false)
+                    director.pause()
+                    ask(true)
+                  }}
+                >
+                  <Sparkles />
+                  Carlo
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  closeTasks()
+                  setMoreOpen(false)
+                  showHelp(true)
+                }}
+              >
+                <Keyboard />
+                Keyboard shortcuts
+              </button>
+              {account && (
+                <button disabled={saved === 'Saving…'} onClick={account.signOut}>
+                  <LogOut />
+                  Sign out
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+        <WorkspaceRail current={mediaVisible ? addTool : undefined} choose={openAdd} />
+        {searchOpen && <FeatureSearch close={closeTasks} features={featureCommands} />}
         {fontsOpen && (
           <FontLibrary
             activeFont={textLayer ? { ...textLayer, font: textLayer.font ?? 'Inter' } : undefined}
@@ -1298,6 +1578,13 @@ export function Panel({
           />
         )}
         <Library
+          page={addTool}
+          shape={(shape) => {
+            const id = unique(p, shape)
+            edit({ clips: shapeClip(p, id, shape, p.design ? 0 : frame, Math.max(1, count - frame)) })
+            pick(id)
+          }}
+          template={create && p === persistedPlan ? (id) => create(designPlan(id, '')) : undefined}
           selected={selected}
           select={(c) => {
             pick(c.id)
@@ -1308,7 +1595,7 @@ export function Panel({
           add={(c) => insert(c, frame)}
           title={(style) => perform({ type: 'title', at: frame, text: 'New title' }, style)}
           transition={transition}
-          close={() => toggle(false)}
+          close={closeTasks}
         >
           <ImportMedia
             plan={p}
@@ -1325,6 +1612,60 @@ export function Panel({
           />
         </Library>
         <Monitor
+          selectionTools={
+            picked.length > 1 ? (
+              <>
+                <button onClick={() => openTask('position')}>Position</button>
+                {picked.every((clip) => clip.group && clip.group === picked[0].group) ? (
+                  <button
+                    disabled={picked.some((clip) => clip.locked)}
+                    onClick={() => changeGroup('ungroup')}
+                  >
+                    Ungroup
+                  </button>
+                ) : (
+                  <button
+                    disabled={picked.some((clip) => clip.locked)}
+                    onClick={() => changeGroup('group')}
+                  >
+                    Group
+                  </button>
+                )}
+                {picked.some((clip) => clip.locked) ? (
+                  <button onClick={() => changeGroup('unlock')}>Unlock</button>
+                ) : (
+                  <button onClick={() => changeGroup('lock')}>Lock</button>
+                )}
+                {!editingScene && <button onClick={compose}>Create composition</button>}
+              </>
+            ) : editingScene ? (
+              <button onClick={() => viewComposition()}>Back to main timeline</button>
+            ) : selectedScene ? (
+              <>
+                <button onClick={() => viewComposition(selectedScene)}>Open composition</button>
+                <button onClick={() => duplicateComposition(selectedScene)}>Duplicate composition</button>
+              </>
+            ) : undefined
+          }
+          zoom={zoom}
+          surfaceKey={[
+            mediaVisible,
+            inspectorVisible,
+            fontsOpen,
+            searchOpen,
+            moreOpen,
+            assistant,
+            helpOpen,
+          ].join(',')}
+          openMenu={() => {
+            closeTasks()
+            setMoreOpen(false)
+          }}
+          deselect={() => {
+            select('')
+            multi([])
+            showInspector(false)
+          }}
           director={director}
           openComposition={editingScene?.scene}
           setBackground={(background) => edit({ background, transparent: false })}
@@ -1394,16 +1735,39 @@ export function Panel({
         />
         <div
           className="ar-grip"
+          role="separator"
+          tabIndex={0}
+          aria-label="Resize editing panel"
+          aria-orientation="vertical"
+          aria-valuemin={304}
+          aria-valuemax={500}
+          aria-valuenow={width}
+          onKeyDown={(event) => {
+            if (['ArrowLeft', 'ArrowRight', 'Home'].includes(event.key)) {
+              event.preventDefault()
+              setWidth(
+                event.key === 'Home'
+                  ? 354
+                  : Math.max(260, Math.min(560, width + (event.key === 'ArrowLeft' ? 16 : -16))),
+              )
+            }
+          }}
           title="Drag to resize · Double-click to reset"
           onDoubleClick={() => setWidth(354)}
           onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
           onPointerMove={(e) => {
             if (e.currentTarget.hasPointerCapture(e.pointerId))
-              setWidth(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)
+              setWidth(
+                Math.max(
+                  260,
+                  Math.min(560, e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX),
+                ),
+              )
           }}
         />
-        <aside ref={inspector}>
-          <nav>
+        <aside ref={inspector} data-task={tab === 'Layers' ? editTask : tab}>
+          <TaskHeading title={tab === 'Layers' ? taskNames[editTask] : tab} close={closeTasks} />
+          <nav hidden={tab === 'Layers' && editTask !== 'all'}>
             <button className="lib-toggle" onClick={openMediaPanel} aria-label="Media library">
               <PanelLeft />
               Media
@@ -1415,7 +1779,7 @@ export function Panel({
                   key={t}
                   aria-pressed={t === tab}
                   onClick={() => {
-                    toggle(false)
+                    setEditTask('all')
                     focus(undefined)
                     if (
                       t === 'Layers' &&
@@ -1536,6 +1900,11 @@ export function Panel({
                 {director && (
                   <section aria-label="Batch export">
                     <h3>Batch export</h3>
+                    {p.design && (
+                      <button disabled={!!active} onClick={() => void runBatch(true)}>
+                        Export all pages (PNG)
+                      </button>
+                    )}
                     <div className="ar-row">
                       {batchSizes.map((size) => (
                         <label key={size.id}>
@@ -1686,17 +2055,41 @@ export function Panel({
                     )}
                   </section>
                 )}
-                <Layers
-                  {...props}
-                  selected={selected}
-                  openComposition={editingScene?.scene}
-                  picked={picked}
-                  select={(id) => pick(id)}
-                  openFonts={openFontPanel}
-                  keyProperty={keyProperty}
-                  setKeyProperty={setKeyProperty}
-                />
-                {director && <ProjectTools {...props} selected={selected} select={(id) => pick(id)} />}
+                {selected && (
+                  <Layers
+                    arrange={canvasAction}
+                    tool={editTask}
+                    {...props}
+                    selected={selected}
+                    openComposition={editingScene?.scene}
+                    picked={picked}
+                    select={(id) => pick(id)}
+                    openFonts={openFontPanel}
+                    keyProperty={keyProperty}
+                    setKeyProperty={setKeyProperty}
+                  />
+                )}
+                {!selected && !['brand', 'beats', 'tracking'].includes(editTask) && (
+                  <section>
+                    <p>Select a layer on the canvas or in Layers to edit it.</p>
+                    <button
+                      onClick={() => {
+                        closeTasks()
+                        setLayersOpen(true)
+                      }}
+                    >
+                      Layers
+                    </button>
+                  </section>
+                )}
+                {director && (
+                  <ProjectTools
+                    {...props}
+                    only={editTask}
+                    selected={selected}
+                    select={(id) => pick(id)}
+                  />
+                )}
               </>
             ) : (
               <Captions
@@ -1710,14 +2103,6 @@ export function Panel({
             )}
           </div>
           {director && projectId && <BackupNotice plan={p} projectId={projectId} error={error} />}
-          {issue && (
-            <div className="ar-notice" role="alert">
-              <span>{issue}</span>
-              <IconButton label="Dismiss" click={() => error('')}>
-                <X />
-              </IconButton>
-            </div>
-          )}
           {active ? (
             <div className="ar-status" aria-live="polite">
               <div className="ar-row">
@@ -1806,113 +2191,217 @@ export function Panel({
             </div>
           )}
         </aside>
-        {p.design ? (
-          <DesignRail
+        <div className="workspace-bottom">
+          <div className="workspace-bottom-nav">
+            <button
+              aria-pressed={layersOpen}
+              onClick={() => {
+                if (!layersOpen) closeTasks()
+                setLayersOpen(!layersOpen)
+              }}
+            >
+              <Stack /> Layers
+            </button>
+            <button onClick={() => openTask('Captions')}>
+              <CC /> Captions
+            </button>
+            <button onClick={() => openTask('keyframes')}>Animate</button>
+            {!p.design && <button onClick={() => openTask('beats')}>Beat markers</button>}
+            {director && (
+              <button
+                onClick={() => {
+                  edit({ design: !p.design })
+                  setting({ format: p.design ? formats[0] : 'png' })
+                  choose('Layers')
+                  focus(undefined)
+                  closeTasks()
+                }}
+              >
+                {p.design ? 'Timeline mode' : 'Design mode'}
+              </button>
+            )}
+            {director && selected && !picked.some((clip) => clip.id === 'Blank canvas') && (
+              <>
+                <button
+                  disabled={picked.some((clip) => clip.locked)}
+                  onClick={() => canvasAction('duplicate')}
+                >
+                  Duplicate
+                </button>
+                <button
+                  disabled={picked.some((clip) => clip.locked)}
+                  onClick={() => canvasAction('delete')}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+            <span className="ar-push" />
+            <div className="canvas-view-controls" role="group" aria-label="Canvas view">
+              <button
+                aria-label="Zoom canvas out"
+                disabled={zoom <= 0.25}
+                onClick={() => setZoom(Math.max(0.25, zoom - 0.25))}
+              >
+                −
+              </button>
+              <label>
+                Canvas zoom
+                <select
+                  aria-label="Canvas zoom"
+                  value={zoom}
+                  onChange={(event) => setZoom(Number(event.target.value))}
+                >
+                  {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((value) => (
+                    <option key={value} value={value}>
+                      {value * 100}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                aria-label="Zoom canvas in"
+                disabled={zoom >= 2}
+                onClick={() => setZoom(Math.min(2, zoom + 0.25))}
+              >
+                +
+              </button>
+              <button onClick={() => setZoom(1)}>Fit canvas</button>
+            </div>
+          </div>
+          {p.design && (
+            <Pages
+              plan={p}
+              error={error}
+              change={(next) => {
+                commitPlan(next)
+                if (next.pageId !== p.pageId) {
+                  select('')
+                  multi([])
+                  update(0)
+                  setOpenComposition(undefined)
+                  focus(undefined)
+                  closeTasks()
+                }
+              }}
+            />
+          )}
+          {layersOpen && (
+            <DesignRail
+              picked={picked}
+              group={changeGroup}
+              multiMode={multiMode}
+              multiple={(v) => {
+                multiple(v)
+                if (!v) multi([])
+              }}
+              plan={p}
+              edit={edit}
+              selected={selected}
+              select={(id, add) => pick(id, add)}
+              frame={frame}
+              action={perform}
+              undo={past.length ? undo : undefined}
+              redo={future.length ? redo : undefined}
+              seek={go}
+            />
+          )}
+          {!p.design && (
+            <Tracks
+              plan={p}
+              openComposition={editingScene?.scene}
+              keyProperty={keyProperty}
+              setKeyProperty={setKeyProperty}
+              frame={frame}
+              go={go}
+              edit={edit}
+              select={pick}
+              picked={picked}
+              group={changeGroup}
+              multiMode={multiMode}
+              multiple={(v) => {
+                multiple(v)
+                if (!v) multi([])
+              }}
+              selected={selected}
+              error={error}
+              playing={playing}
+              previews={previews}
+              peaks={movie?.peaks}
+              from={png ? frame : from}
+              to={png ? frame + 1 : to}
+              undo={past.length ? undo : undefined}
+              redo={future.length ? redo : undefined}
+              action={timelineAction}
+              extractAudio={browserBuild ? extractSelectedAudio : undefined}
+              extracting={extracting}
+              insert={insert}
+              cueIndex={cueIndex}
+              cue={(index, typing = true) => {
+                openTask('Captions')
+                focus({ index, typing })
+              }}
+            />
+          )}
+        </div>
+        {director && assistant && (
+          <Assistant
+            p={p}
             picked={picked}
-            group={changeGroup}
-            multiMode={multiMode}
-            multiple={(v) => {
-              multiple(v)
-              if (!v) multi([])
-            }}
-            plan={p}
-            edit={edit}
-            selected={selected}
-            select={(id, add) => pick(id, add)}
-            frame={frame}
-            action={perform}
-            undo={past.length ? undo : undefined}
-            redo={future.length ? redo : undefined}
-            seek={go}
-          />
-        ) : (
-          <Tracks
-            plan={p}
-            openComposition={editingScene?.scene}
-            keyProperty={keyProperty}
-            setKeyProperty={setKeyProperty}
-            frame={frame}
-            go={go}
-            edit={edit}
-            select={pick}
-            picked={picked}
-            group={changeGroup}
-            multiMode={multiMode}
-            multiple={(v) => {
-              multiple(v)
-              if (!v) multi([])
-            }}
-            selected={selected}
-            error={error}
-            playing={playing}
-            previews={previews}
-            peaks={movie?.peaks}
-            from={png ? frame : from}
-            to={png ? frame + 1 : to}
-            undo={past.length ? undo : undefined}
-            redo={future.length ? redo : undefined}
-            action={timelineAction}
-            extractAudio={browserBuild ? extractSelectedAudio : undefined}
-            extracting={extracting}
-            insert={insert}
-            cueIndex={cueIndex}
-            cue={(index, typing = true) => {
-              toggle(false)
-              choose('Captions')
-              focus({ index, typing })
+            close={closeTasks}
+            apply={(result) => {
+              edit(result)
+              if (result.captions !== p.captions) {
+                openTask('Captions')
+                const first = result.captions.find((c) => !p.captions.includes(c))
+                if (first) go(first.start)
+              }
             }}
           />
         )}
+        {helpOpen && (
+          <section
+            className="shortcuts workspace-utility"
+            aria-label="Keyboard shortcuts"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') closeTasks()
+            }}
+          >
+            <div className="ar-row">
+              <h3>Keyboard shortcuts</h3>
+              <span className="ar-push" />
+              <IconButton label="Close shortcuts" click={() => showHelp(false)}>
+                <X />
+              </IconButton>
+            </div>
+            {[
+              ['Play or pause', 'Space'],
+              ['Split selected clip', 'S'],
+              ['Delete selected clip', 'Delete'],
+              ['Step one frame', '←   →'],
+              ['Step ten frames', 'Shift + ←   →'],
+              ['Undo / redo', 'Ctrl + Z / Y'],
+              ...(p.design
+                ? [
+                    ['Select all layers', 'Ctrl + A'],
+                    ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'],
+                    ['Duplicate layer', 'Ctrl + D'],
+                    ['Nudge selection', 'Arrow keys · Shift for 10 px'],
+                  ]
+                : []),
+              ['Save plan', 'Ctrl + S'],
+              ['Export', 'Ctrl + E'],
+              ['Bypass snapping', 'Alt + drag'],
+            ].map(([label, key]) => (
+              <div className="ar-row" key={label}>
+                {label}
+                <span className="ar-push" />
+                <kbd>{key}</kbd>
+              </div>
+            ))}
+          </section>
+        )}
       </main>
-      {director && assistant && (
-        <Assistant
-          p={p}
-          picked={picked}
-          close={() => ask(false)}
-          apply={(result) => {
-            edit(result)
-            if (result.captions !== p.captions) {
-              choose('Captions')
-              const first = result.captions.find((c) => !p.captions.includes(c))
-              if (first) go(first.start)
-            }
-          }}
-        />
-      )}
-      <dialog className="shortcuts" ref={help}>
-        <div className="ar-row">
-          <h3>Keyboard shortcuts</h3>
-          <span className="ar-push" />
-          <IconButton label="Close shortcuts" click={() => help.current?.close()}>
-            <X />
-          </IconButton>
-        </div>
-        {[
-          ['Play or pause', 'Space'],
-          ['Split selected clip', 'S'],
-          ['Delete selected clip', 'Delete'],
-          ['Step one frame', '←   →'],
-          ['Step ten frames', 'Shift + ←   →'],
-          ['Undo / redo', 'Ctrl + Z / Y'],
-          ...(p.design
-            ? [
-                ['Select all layers', 'Ctrl + A'],
-                ['Group / ungroup', 'Ctrl + G / Ctrl + Shift + G'],
-                ['Duplicate layer', 'Ctrl + D'],
-                ['Nudge selection', 'Arrow keys · Shift for 10 px'],
-              ]
-            : []),
-          ['Save plan', 'Ctrl + S'],
-          ['Export', 'Ctrl + E'],
-          ['Bypass snapping', 'Alt + drag'],
-        ].map(([label, key]) => (
-          <div className="ar-row" key={label}>
-            {label}
-            <span className="ar-push" />
-            <kbd>{key}</kbd>
-          </div>
-        ))}
-      </dialog>
       {director && active && (
         <div className="recording">
           <div className="ar-row">

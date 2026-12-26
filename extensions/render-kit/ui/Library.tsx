@@ -1,10 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Images,
-  Music2,
-  Type,
-  Blend,
   Search,
   X,
   LayoutGrid,
@@ -22,8 +18,8 @@ import { IconButton } from './Controls.tsx'
 import type { Previews } from './previews.ts'
 import { time } from './previews.ts'
 import { Waveform } from './Waveform.tsx'
-const tools = ['Media', 'Audio', 'Text', 'Transitions'] as const
-const icons = [Images, Music2, Type, Blend]
+import { templates } from './design.ts'
+import type { AddTool } from './Workspace.tsx'
 const styles = ['none', 'rise', 'typewriter', 'tracking', 'pop', 'fade', 'slide'] as const
 const names = ['Plain text', 'Rise up', 'Typewriter', 'Wide tracking', 'Pop in', 'Soft fade', 'Slide in']
 export function Library({
@@ -36,7 +32,13 @@ export function Library({
   close,
   transition,
   title,
+  page,
+  shape,
+  template,
 }: {
+  page: AddTool
+  shape: (kind: NonNullable<Clip['shape']>) => void
+  template?: (id: string) => void
   plan: Plan
   previews: Previews
   selected: string
@@ -47,10 +49,11 @@ export function Library({
   transition: (effect: Clip['transition']) => void
   title: (style: Clip['animation']) => void
 }) {
-  const [page, tab] = useState<(typeof tools)[number]>('Media')
-  const [query, search] = useState(''),
-    [open, find] = useState(false),
+  const [queries, setQueries] = useState<Partial<Record<AddTool, string>>>({}),
+    [open, find] = useState(true),
     [list, show] = useState(false)
+  const query = queries[page] ?? ''
+  const search = (value: string) => setQueries((old) => ({ ...old, [page]: value }))
   const seen = new Set<string>()
   const current = plan.clips.find((c) => c.id === selected)
   const items = plan.clips.filter((c) => {
@@ -60,30 +63,14 @@ export function Library({
     return c.id.toLowerCase().includes(query.toLowerCase())
   })
   return (
-    <div className="library">
-      <div className="lib-tools">
-        {tools.map((t, i) => {
-          const Icon = icons[i]
-          return (
-            <button
-              key={t}
-              onClick={() => {
-                tab(t)
-                search('')
-                find(false)
-              }}
-              aria-pressed={page === t}
-            >
-              <Icon />
-              {t}
-            </button>
-          )
-        })}
-        <button className="lib-close" onClick={close} aria-label="Close media">
+    <div className="library" aria-label={page + ' library'}>
+      <div className="task-heading">
+        <h2>{page}</h2>
+        <button onClick={close} aria-label="Close media">
           <X />
         </button>
       </div>
-      <div className="media-actions" hidden={page === 'Text' || page === 'Transitions'}>
+      <div className="media-actions" hidden={!['Media', 'Audio'].includes(page)}>
         {children}
         <span className="ar-push" />
         <IconButton
@@ -100,27 +87,63 @@ export function Library({
           {list ? <LayoutGrid /> : <List />}
         </IconButton>
       </div>
-      {open && (
+      {(open || !['Media', 'Audio'].includes(page)) && (
         <input
           type="search"
-          autoFocus
-          aria-label="Filter media"
+          aria-label="Search assets"
           placeholder="Search by name"
           value={query}
           onChange={(e) => search(e.target.value)}
         />
       )}
       <div className="lib-scroll">
-        {page === 'Text' ? (
+        {page === 'Templates' ? (
+          <>
+            <p>Start a separate project from a design template.</p>
+            <div className="template-list">
+              {templates
+                .filter((item) => item.name.toLowerCase().includes(query.toLowerCase()))
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    disabled={!template}
+                    onClick={() => template?.(item.id)}
+                    style={{ borderLeft: '4px solid ' + item.accent }}
+                  >
+                    {item.name}
+                    <small>
+                      {item.width} × {item.height}
+                    </small>
+                  </button>
+                ))}
+            </div>
+          </>
+        ) : page === 'Elements' ? (
+          <>
+            <h3>Add shape</h3>
+            <div className="tool-grid">
+              {(['rectangle', 'ellipse', 'triangle'] as const)
+                .filter((kind) => kind.includes(query.toLowerCase()))
+                .map((kind) => (
+                  <button key={kind} onClick={() => shape(kind)}>
+                    {kind[0].toUpperCase() + kind.slice(1)}
+                  </button>
+                ))}
+            </div>
+          </>
+        ) : page === 'Text' ? (
           <>
             <h3>Add text at playhead</h3>
             <div className="tool-grid">
-              {styles.map((s, i) => (
-                <button key={s} className={'type-preview ' + s} onClick={() => title(s)}>
-                  <strong>Aa</strong>
-                  {names[i]}
-                </button>
-              ))}
+              {styles.map(
+                (s, i) =>
+                  names[i].toLowerCase().includes(query.toLowerCase()) && (
+                    <button key={s} className={'type-preview ' + s} onClick={() => title(s)}>
+                      <strong>Aa</strong>
+                      {names[i]}
+                    </button>
+                  ),
+              )}
             </div>
           </>
         ) : page === 'Transitions' ? (
@@ -132,19 +155,23 @@ export function Library({
                 : 'Select a video or image on the timeline.'}
             </small>
             <div className="tool-grid">
-              {effects.map((t) => (
-                <button
-                  key={t}
-                  disabled={!current || !['image', 'video'].includes(current.kind) || current.frames < 2}
-                  aria-pressed={current?.transition === t}
-                  onClick={() => transition(t)}
-                >
-                  <span className={'effect ' + t}>
-                    <ArrowRight />
-                  </span>
-                  {t[0].toUpperCase() + t.slice(1)}
-                </button>
-              ))}
+              {effects
+                .filter((t) => t.includes(query.toLowerCase()))
+                .map((t) => (
+                  <button
+                    key={t}
+                    disabled={
+                      !current || !['image', 'video'].includes(current.kind) || current.frames < 2
+                    }
+                    aria-pressed={current?.transition === t}
+                    onClick={() => transition(t)}
+                  >
+                    <span className={'effect ' + t}>
+                      <ArrowRight />
+                    </span>
+                    {t[0].toUpperCase() + t.slice(1)}
+                  </button>
+                ))}
             </div>
             <small>Overlap two clips to reveal the incoming shot over the previous one.</small>
           </>

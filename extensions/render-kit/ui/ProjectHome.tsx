@@ -9,6 +9,7 @@ import {
   Maximize,
   Upload,
   X,
+  Search,
 } from 'lucide-react'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
@@ -107,11 +108,14 @@ export function ProjectHome({
 }: Props) {
   const [category, setCategory] = useState<Category>('video')
   const [preset, setPreset] = useState(0)
+  const [draftQuery, setDraftQuery] = useState('')
   const [createError, setCreateError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const last = drafts.find((draft) => draft.id === lastId)
-  const recent = last ? [last, ...drafts.filter((draft) => draft.id !== last.id)] : drafts
+  const recent = (last ? [last, ...drafts.filter((draft) => draft.id !== last.id)] : drafts).filter(
+    (draft) => draft.plan.name.toLowerCase().includes(draftQuery.toLowerCase()),
+  )
   const kind = categories.find(({ id }) => id === category)!
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -201,6 +205,16 @@ export function ProjectHome({
               Open sample <ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
+          <label className="home-search">
+            <Search size={18} />
+            <input
+              type="search"
+              aria-label="Search drafts"
+              placeholder="Search drafts"
+              value={draftQuery}
+              onChange={(event) => setDraftQuery(event.target.value)}
+            />
+          </label>
           {recent.length ? (
             <div className="ch-drafts">
               {recent.map((draft) => {
@@ -233,7 +247,11 @@ export function ProjectHome({
               })}
             </div>
           ) : (
-            <p className="ch-empty">Your saved drafts will appear here on this device.</p>
+            <p className="ch-empty">
+              {draftQuery
+                ? 'No drafts match your search.'
+                : 'Your saved drafts will appear here on this device.'}
+            </p>
           )}
         </section>
       </div>

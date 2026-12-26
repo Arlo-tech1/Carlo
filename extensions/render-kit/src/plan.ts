@@ -177,7 +177,7 @@ const media = z
       seen.add(name)
     }
   })
-export const planSchema = z
+export const canvasSchema = z
   .strictObject({
     schema: z.literal('arlo.render/1'),
     name: id,
@@ -246,6 +246,24 @@ export const planSchema = z
         })
       previous = c.end
     }
+  })
+export const planSchema = canvasSchema
+  .safeExtend({
+    pageId: id.optional(),
+    pages: z
+      .array(z.strictObject({ id, name: id, canvas: canvasSchema }))
+      .min(1)
+      .max(100)
+      .optional(),
+  })
+  .superRefine((plan, ctx) => {
+    if (!plan.pages) {
+      if (plan.pageId) ctx.addIssue({ code: 'custom', message: 'Page selection requires pages' })
+      return
+    }
+    const ids = new Set(plan.pages.map((page) => page.id))
+    if (ids.size !== plan.pages.length || !plan.pageId || !ids.has(plan.pageId))
+      ctx.addIssue({ code: 'custom', message: 'Choose a unique, existing page' })
   })
 export type Plan = z.infer<typeof planSchema>
 export type Clip = Plan['clips'][number]

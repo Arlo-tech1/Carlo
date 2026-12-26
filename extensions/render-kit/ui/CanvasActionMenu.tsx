@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlignCenter,
   AlignCenterVertical,
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import './canvas-actions.css'
+import type { LayerTool } from './CanvasToolbar.tsx'
 
 export type CanvasAction =
   | 'copy'
@@ -33,8 +34,8 @@ export type CanvasAction =
   | 'center-y'
 
 type Props = {
-  anchor: { x: number; y: number }
-  selection?: { name: string; locked: boolean }
+  selection?: { name: string; locked: boolean; kind?: string }
+  openTool?: (tool: LayerTool) => void
   canPaste: boolean
   action: (command: CanvasAction) => void
   overlap?: () => void
@@ -52,21 +53,9 @@ const alignment = [
   { id: 'center-y', label: 'Center vertically', icon: AlignCenterVertical },
 ] as const
 
-export function CanvasActionMenu({ anchor, selection, canPaste, action, overlap, close }: Props) {
+export function CanvasActionMenu({ selection, canPaste, action, overlap, close, openTool }: Props) {
   const panel = useRef<HTMLDivElement>(null)
-  const [position, place] = useState(anchor)
   const [section, expand] = useState<'order' | 'align'>()
-
-  useLayoutEffect(() => {
-    const menu = panel.current
-    const bounds = menu?.parentElement
-    if (!menu || !bounds) return
-    const { width, height } = menu.getBoundingClientRect()
-    place({
-      x: Math.max(0, Math.min(anchor.x, bounds.clientWidth - width - 4)),
-      y: Math.max(0, Math.min(anchor.y, bounds.clientHeight - height - 4)),
-    })
-  }, [anchor, section])
 
   useEffect(() => {
     const menu = panel.current
@@ -85,7 +74,6 @@ export function CanvasActionMenu({ anchor, selection, canPaste, action, overlap,
       role="group"
       aria-label="Layer actions"
       className="canvas-menu"
-      style={{ left: position.x, top: position.y }}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close()
       }}
@@ -142,6 +130,41 @@ export function CanvasActionMenu({ anchor, selection, canPaste, action, overlap,
       </button>
       {selection && (
         <>
+          {openTool && (
+            <div className="canvas-edit-tools">
+              {(
+                [
+                  ['all', 'Edit'],
+                  ...(selection.kind === 'text' ? [['text', 'Text']] : []),
+                  ...(selection.kind === 'shape' ? [['shape', 'Shape']] : []),
+                  ...(['audio', 'video'].includes(selection.kind ?? '')
+                    ? [
+                        ['audio', 'Source audio'],
+                        ['timing', 'Speed & curves'],
+                      ]
+                    : []),
+                  ...(selection.kind !== 'audio'
+                    ? [
+                        ['appearance', 'Mask & blend'],
+                        ['tracking', 'Object tracking'],
+                      ]
+                    : []),
+                  ['keyframes', 'Keyframes'],
+                ] as [LayerTool, string][]
+              ).map(([tool, label]) => (
+                <button
+                  type="button"
+                  key={tool}
+                  onClick={() => {
+                    close()
+                    openTool(tool)
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <button type="button" disabled={selection.locked} onClick={() => run('duplicate')}>
             <Files /> Duplicate
           </button>

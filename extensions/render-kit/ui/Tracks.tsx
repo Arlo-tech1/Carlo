@@ -516,6 +516,26 @@ export function Tracks({
     <div className="ar-timeline" style={height ? { height } : undefined}>
       <div
         className="timeline-grip"
+        role="separator"
+        aria-label="Resize timeline"
+        aria-orientation="horizontal"
+        tabIndex={0}
+        aria-valuemin={160}
+        aria-valuemax={Math.max(224, window.innerHeight - 375)}
+        aria-valuenow={height || 224}
+        onKeyDown={(event) => {
+          if (!['Home', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+          event.preventDefault()
+          size(
+            event.key === 'Home'
+              ? 0
+              : clamp(
+                  event.currentTarget.parentElement!.clientHeight + (event.key === 'ArrowUp' ? 16 : -16),
+                  160,
+                  Math.max(224, window.innerHeight - 375),
+                ),
+          )
+        }}
         title="Resize timeline · Double-click to reset"
         onDoubleClick={() => size(0)}
         onPointerDown={(e) => {
@@ -552,7 +572,7 @@ export function Tracks({
         </button>
         <IconButton
           label="Duplicate clip"
-          disabled={!!activeCue}
+          disabled={!!activeCue || !selectedClip || locked}
           click={() => action({ type: 'duplicate' })}
         >
           <Copy />
@@ -570,7 +590,7 @@ export function Tracks({
         )}
         <IconButton
           label={activeCue ? 'Delete selected caption' : 'Delete clip'}
-          disabled={!activeCue && (locked || selectedClip?.id === 'Blank canvas')}
+          disabled={!activeCue && (!selectedClip || locked || selectedClip.id === 'Blank canvas')}
           click={() => action({ type: 'delete' })}
         >
           <Trash2 />
@@ -591,6 +611,7 @@ export function Tracks({
           )}
           <IconButton
             label={locked ? 'Unlock clips' : 'Lock clips'}
+            disabled={!picked.length}
             active={locked}
             click={() => group(locked ? 'unlock' : 'lock')}
           >

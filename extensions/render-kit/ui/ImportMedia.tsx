@@ -92,7 +92,7 @@ export function ImportMedia({
     function drop(e: DragEvent) {
       if (!e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
-      if (e.type === 'drop' && !document.querySelector('dialog[open],main[inert]'))
+      if (e.type === 'drop' && !document.querySelector('dialog[open],main[inert],.project-screen'))
         void load(Array.from(e.dataTransfer.files))
     }
     window.addEventListener('dragover', drop)

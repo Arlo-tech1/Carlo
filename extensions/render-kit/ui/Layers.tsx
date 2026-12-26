@@ -30,6 +30,7 @@ import type { Inspector } from './Captions.tsx'
 import type { Clip, Property } from '../src/plan.ts'
 import { animations, easings, effects, channels, layer } from '../src/plan.ts'
 import { Select, Field, Switch, IconButton } from './Controls.tsx'
+import type { EditTask } from './Workspace.tsx'
 
 const limits: Record<Property, readonly [number, number]> = {
   x: [-4, 5],
@@ -41,6 +42,7 @@ const limits: Record<Property, readonly [number, number]> = {
   ...maskRanges,
 }
 export function Layers({
+  arrange,
   plan: p,
   edit,
   frame,
@@ -53,7 +55,9 @@ export function Layers({
   openComposition,
   keyProperty,
   setKeyProperty,
+  tool = 'all',
 }: Inspector & {
+  arrange: (action: 'center-x' | 'center-y' | 'front' | 'back' | 'forward' | 'backward') => void
   selected: string
   picked: Clip[]
   select: (s: string) => void
@@ -61,7 +65,9 @@ export function Layers({
   openComposition?: string
   keyProperty: Property
   setKeyProperty: (property: Property) => void
+  tool?: EditTask
 }) {
+  const show = (...tools: EditTask[]) => tool === 'all' || tools.includes(tool)
   const i = Math.max(
     0,
     p.clips.findIndex((c) => c.id === selected),
@@ -257,168 +263,182 @@ export function Layers({
   )
   return (
     <>
-      {p.motionGraphics && !p.design && keyframes}
-      <section>
-        <Select
-          label="Selected layer"
-          choices={visibleLayers.map((c) => c.id).reverse()}
-          value={c.id}
-          names={visibleLayers.map((c) => c.id).reverse()}
-          set={openLayer}
-        />
-        {!p.design && (
-          <details className="tool-options editor-layer-stack">
-            <summary>Layer stack</summary>
-            <ul aria-label="Layer stack">
-              {visibleLayers.toReversed().map((clip) => (
-                <li key={clip.id}>
-                  <button
-                    type="button"
-                    aria-pressed={picked.includes(clip)}
-                    aria-current={selected === clip.id || undefined}
-                    onClick={() => openLayer(clip.id)}
-                  >
-                    <span>{clip.id}</span>
-                    <small>{clip.kind}</small>
-                    {clip.hidden && <EyeOff aria-label="Hidden" />}
-                    {clip.locked && <Lock aria-label="Locked" />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        <label className="ar-field">
-          Layer name
-          <input
-            key={c.id}
-            defaultValue={c.id}
-            maxLength={200}
-            disabled={c.locked || c.id === 'Blank canvas'}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') e.currentTarget.value = c.id
-              if (['Enter', 'Escape'].includes(e.key)) e.currentTarget.blur()
-            }}
-            onBlur={(e) => {
-              const id = e.target.value.trim()
-              if (id === c.id) return
-              if (
-                !id ||
-                ['Blank canvas', 'Starter title'].includes(id) ||
-                p.clips.some((item) => item.id === id)
-              ) {
-                e.target.value = c.id
-                error('Choose a unique layer name.')
-                return
-              }
-              update({ id })
-              select(id)
-            }}
-          />
-        </label>
-        {visual && <MaskControls clip={c} values={layer(c, frame)} update={update} />}
-        {visual && <DesignTools key={c.id} plan={p} c={c} update={update} error={error} />}
-        {c.locked && <small>Position locked. Use the layer lock control to unlock.</small>}
-        {(c.kind === 'image' || c.kind === 'video') && (
-          <GradePanel key={c.id} clip={c} update={update} error={error} />
-        )}
-        {audio && (
-          <Tempo key={c.id + c.speed} plan={p} edit={edit} error={error} clip={c} select={select} />
-        )}
-        {c.kind === 'text' && (
-          <>
-            <div className="ar-row">
+      {show('keyframes') && p.motionGraphics && !p.design && keyframes}
+      {show('text', 'shape', 'crop', 'appearance', 'adjust', 'timing') && (
+        <section>
+          {tool === 'all' && (
+            <>
               <Select
-                label="Text alignment"
-                choices={['left', 'center', 'right']}
-                value={c.align ?? 'center'}
-                set={(align) => update({ align })}
+                label="Selected layer"
+                choices={visibleLayers.map((c) => c.id).reverse()}
+                value={c.id}
+                names={visibleLayers.map((c) => c.id).reverse()}
+                set={openLayer}
               />
-              <Field
-                label="Line height"
-                min={0.5}
-                max={3}
-                step={0.05}
-                value={c.lineHeight ?? 1.24}
-                set={(lineHeight) => update({ lineHeight })}
-              />
-            </div>
-            <StaggerControls clip={c} update={update} />
-            <TypeTools key={c.id} c={c} update={update} error={error} openFonts={openFonts} />
-            <textarea
-              aria-label="Title text"
-              value={c.text}
-              onChange={(e) => update({ text: e.target.value })}
-            />
-            <div className="ar-row">
-              <Field
-                label="Size · px"
-                min={1}
-                max={2000}
-                value={c.size}
-                set={(size) => update({ size })}
-              />
+              {!p.design && (
+                <details className="tool-options editor-layer-stack">
+                  <summary>Layer stack</summary>
+                  <ul aria-label="Layer stack">
+                    {visibleLayers.toReversed().map((clip) => (
+                      <li key={clip.id}>
+                        <button
+                          type="button"
+                          aria-pressed={picked.includes(clip)}
+                          aria-current={selected === clip.id || undefined}
+                          onClick={() => openLayer(clip.id)}
+                        >
+                          <span>{clip.id}</span>
+                          <small>{clip.kind}</small>
+                          {clip.hidden && <EyeOff aria-label="Hidden" />}
+                          {clip.locked && <Lock aria-label="Locked" />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <label className="ar-field">
-                Fill
-                <input type="color" value={c.color} onChange={(e) => update({ color: e.target.value })} />
+                Layer name
+                <input
+                  key={c.id}
+                  defaultValue={c.id}
+                  maxLength={200}
+                  disabled={c.locked || c.id === 'Blank canvas'}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') e.currentTarget.value = c.id
+                    if (['Enter', 'Escape'].includes(e.key)) e.currentTarget.blur()
+                  }}
+                  onBlur={(e) => {
+                    const id = e.target.value.trim()
+                    if (id === c.id) return
+                    if (
+                      !id ||
+                      ['Blank canvas', 'Starter title'].includes(id) ||
+                      p.clips.some((item) => item.id === id)
+                    ) {
+                      e.target.value = c.id
+                      error('Choose a unique layer name.')
+                      return
+                    }
+                    update({ id })
+                    select(id)
+                  }}
+                />
               </label>
-            </div>
-            <div className="ar-row">
-              <Select
-                label="Entrance"
-                value={c.animation}
-                choices={animations}
-                set={(animation) => update({ animation, intro: c.intro || Math.min(18, c.frames) })}
+            </>
+          )}
+          {visual && show('appearance') && (
+            <MaskControls clip={c} values={layer(c, frame)} update={update} />
+          )}
+          {visual && <DesignTools key={c.id} tool={tool} plan={p} c={c} update={update} error={error} />}
+          {c.locked && <small>Position locked. Use the layer lock control to unlock.</small>}
+          {show('adjust') && (c.kind === 'image' || c.kind === 'video') && (
+            <GradePanel key={c.id} clip={c} update={update} error={error} />
+          )}
+          {audio && show('timing') && (
+            <Tempo key={c.id + c.speed} plan={p} edit={edit} error={error} clip={c} select={select} />
+          )}
+          {c.kind === 'text' && show('text') && (
+            <>
+              <div className="ar-row">
+                <Select
+                  label="Text alignment"
+                  choices={['left', 'center', 'right']}
+                  value={c.align ?? 'center'}
+                  set={(align) => update({ align })}
+                />
+                <Field
+                  label="Line height"
+                  min={0.5}
+                  max={3}
+                  step={0.05}
+                  value={c.lineHeight ?? 1.24}
+                  set={(lineHeight) => update({ lineHeight })}
+                />
+              </div>
+              <StaggerControls clip={c} update={update} />
+              <TypeTools key={c.id} c={c} update={update} error={error} openFonts={openFonts} />
+              <textarea
+                aria-label="Title text"
+                value={c.text}
+                onChange={(e) => update({ text: e.target.value })}
               />
-              <Field label="Frames" value={c.intro} max={c.frames} set={(intro) => update({ intro })} />
-            </div>
-          </>
-        )}
-      </section>
-      {visual && (
+              <div className="ar-row">
+                <Field
+                  label="Size · px"
+                  min={1}
+                  max={2000}
+                  value={c.size}
+                  set={(size) => update({ size })}
+                />
+                <label className="ar-field">
+                  Fill
+                  <input
+                    type="color"
+                    value={c.color}
+                    onChange={(e) => update({ color: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="ar-row">
+                <Select
+                  label="Entrance"
+                  value={c.animation}
+                  choices={animations}
+                  set={(animation) => update({ animation, intro: c.intro || Math.min(18, c.frames) })}
+                />
+                <Field label="Frames" value={c.intro} max={c.frames} set={(intro) => update({ intro })} />
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      {visual && show('position', 'adjust', 'crop') && (
         <section data-layer-tool="position">
-          <div className="ar-row">
-            <h3>
-              <Scaling />
-              Transform
-            </h3>
-            <span className="ar-push" />
-            <IconButton
-              label="Reset transform and motion keys"
-              click={() =>
-                update({
-                  x: 0.5,
-                  y: 0.5,
-                  scale: 1,
-                  rotation: 0,
-                  opacity: 1,
-                  keys: c.keys.filter((k) => k.property === 'volume'),
-                })
-              }
-            >
-              <RotateCcw />
-            </IconButton>
-          </div>
-          {slider('scale', 'Scale', 300)}
-          {slider('opacity', 'Opacity', 100)}
-          <div className="ar-row positions">
-            <Field
-              label="Position X"
-              min={-400}
-              max={500}
-              step={0.1}
-              value={position('x', at) * 100}
-              set={(v) => setPosition('x', v)}
-            />
-            <Field
-              label="Position Y"
-              min={-400}
-              max={500}
-              step={0.1}
-              value={position('y', at) * 100}
-              set={(v) => setPosition('y', v)}
-            />
-            {field('rotation', 'Rotation °')}
+          <div hidden={!show('position') || (tool === 'position' && picked.length > 1)}>
+            <div className="ar-row">
+              <h3>
+                <Scaling />
+                Transform
+              </h3>
+              <span className="ar-push" />
+              <IconButton
+                label="Reset transform and motion keys"
+                click={() =>
+                  update({
+                    x: 0.5,
+                    y: 0.5,
+                    scale: 1,
+                    rotation: 0,
+                    opacity: 1,
+                    keys: c.keys.filter((k) => k.property === 'volume'),
+                  })
+                }
+              >
+                <RotateCcw />
+              </IconButton>
+            </div>
+            {slider('scale', 'Scale', 300)}
+            {slider('opacity', 'Opacity', 100)}
+            <div className="ar-row positions">
+              <Field
+                label="Position X"
+                min={-400}
+                max={500}
+                step={0.1}
+                value={position('x', at) * 100}
+                set={(v) => setPosition('x', v)}
+              />
+              <Field
+                label="Position Y"
+                min={-400}
+                max={500}
+                step={0.1}
+                value={position('y', at) * 100}
+                set={(v) => setPosition('y', v)}
+              />
+              {field('rotation', 'Rotation °')}
+            </div>
           </div>
           {(c.kind === 'image' || c.kind === 'video') && (
             <>
@@ -430,52 +450,54 @@ export function Layers({
                   set={(fit) => update({ fit })}
                 />
               </div>
-              <div className="ar-row">
-                <h3>
-                  <Palette />
-                  Adjust
-                </h3>
-                <span className="ar-push" />
-                <IconButton
-                  label="Reset color"
-                  click={() => update({ brightness: 1, contrast: 1, saturation: 1 })}
-                >
-                  <RotateCcw />
-                </IconButton>
-              </div>
-              {slider('brightness', 'Brightness', 300)}
-              {slider('contrast', 'Contrast', 300)}
-              {slider('saturation', 'Saturation', 300)}
-              {c.frames >= 2 && (
+              <div hidden={!show('adjust')}>
                 <div className="ar-row">
-                  <Select
-                    label="Transition"
-                    choices={effects}
-                    value={c.transition}
-                    set={(transition) =>
-                      update({
-                        transition,
-                        overlap: transition === 'cut' ? 0 : c.overlap || Math.min(12, c.frames),
-                      })
-                    }
-                  />
-                  {c.transition !== 'cut' && (
-                    <Field
-                      label="Frames"
-                      value={c.overlap}
-                      min={2}
-                      max={c.frames}
-                      set={(overlap) => update({ overlap })}
-                    />
-                  )}
+                  <h3>
+                    <Palette />
+                    Adjust
+                  </h3>
+                  <span className="ar-push" />
+                  <IconButton
+                    label="Reset color"
+                    click={() => update({ brightness: 1, contrast: 1, saturation: 1 })}
+                  >
+                    <RotateCcw />
+                  </IconButton>
                 </div>
-              )}
-              <small>Transitions reveal this layer over the layers below it.</small>
+                {slider('brightness', 'Brightness', 300)}
+                {slider('contrast', 'Contrast', 300)}
+                {slider('saturation', 'Saturation', 300)}
+                {c.frames >= 2 && (
+                  <div className="ar-row">
+                    <Select
+                      label="Transition"
+                      choices={effects}
+                      value={c.transition}
+                      set={(transition) =>
+                        update({
+                          transition,
+                          overlap: transition === 'cut' ? 0 : c.overlap || Math.min(12, c.frames),
+                        })
+                      }
+                    />
+                    {c.transition !== 'cut' && (
+                      <Field
+                        label="Frames"
+                        value={c.overlap}
+                        min={2}
+                        max={c.frames}
+                        set={(overlap) => update({ overlap })}
+                      />
+                    )}
+                  </div>
+                )}
+                <small>Transitions reveal this layer over the layers below it.</small>
+              </div>
             </>
           )}
         </section>
       )}
-      {audio && (
+      {audio && show('audio') && (
         <section>
           <h3>Source audio</h3>
           <Switch label="Mute" on={c.mute} set={(mute) => update({ mute })} />
@@ -506,50 +528,84 @@ export function Layers({
           </div>
         </section>
       )}
-      <section>
-        <details className="timing" data-layer-tool="timing">
-          <summary>
-            Timing &amp; layer order
-            <ChevronDown size={14} />
-          </summary>
+      {tool === 'position' && (
+        <section>
+          <h3>Align to page</h3>
           <div className="ar-row">
-            <small>{c.frames} frames</small>
-            <span className="ar-push" />
-            <IconButton label="Bring forward" disabled={i === p.clips.length - 1} click={() => move(1)}>
-              <ArrowUp />
-            </IconButton>
-            <IconButton label="Send backward" disabled={!i} click={() => move(-1)}>
-              <ArrowDown />
-            </IconButton>
-          </div>
-          {visual && <Switch label="Show layer" on={!c.hidden} set={(v) => update({ hidden: !v })} />}
-          <div className="ar-row">
-            <Field
-              label="Start · frame"
-              value={c.start}
-              set={(start) => perform({ type: 'move', start })}
-            />
-            <button disabled={!c.head && !c.tail} onClick={() => perform({ type: 'restore' })}>
-              Restore edges
+            <button disabled={picked.some((clip) => clip.locked)} onClick={() => arrange('center-x')}>
+              Center horizontally
+            </button>
+            <button disabled={picked.some((clip) => clip.locked)} onClick={() => arrange('center-y')}>
+              Center vertically
             </button>
           </div>
+          <h3>Layer order</h3>
           <div className="ar-row">
-            <button
-              disabled={!inside || frame === c.start}
-              onClick={() => perform({ type: 'trim', from: frame, to: c.start + c.frames })}
-            >
-              Trim to in
-            </button>
-            <button
-              disabled={!inside || frame + 1 === c.start + c.frames}
-              onClick={() => perform({ type: 'trim', from: c.start, to: frame + 1 })}
-            >
-              Trim to out
-            </button>
+            {(
+              [
+                ['front', 'Bring to front'],
+                ['forward', 'Bring forward'],
+                ['backward', 'Send backward'],
+                ['back', 'Send to back'],
+              ] as const
+            ).map(([action, label]) => (
+              <button
+                key={action}
+                disabled={picked.some((clip) => clip.locked)}
+                onClick={() => arrange(action)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        </details>
-      </section>
-      {(!p.motionGraphics || p.design) && keyframes}
+        </section>
+      )}
+      {show('timing') && (
+        <section>
+          <details className="timing" data-layer-tool="timing" open={tool !== 'all' || undefined}>
+            <summary>
+              Timing &amp; layer order
+              <ChevronDown size={14} />
+            </summary>
+            <div className="ar-row">
+              <small>{c.frames} frames</small>
+              <span className="ar-push" />
+              <IconButton label="Bring forward" disabled={i === p.clips.length - 1} click={() => move(1)}>
+                <ArrowUp />
+              </IconButton>
+              <IconButton label="Send backward" disabled={!i} click={() => move(-1)}>
+                <ArrowDown />
+              </IconButton>
+            </div>
+            {visual && <Switch label="Show layer" on={!c.hidden} set={(v) => update({ hidden: !v })} />}
+            <div className="ar-row">
+              <Field
+                label="Start · frame"
+                value={c.start}
+                set={(start) => perform({ type: 'move', start })}
+              />
+              <button disabled={!c.head && !c.tail} onClick={() => perform({ type: 'restore' })}>
+                Restore edges
+              </button>
+            </div>
+            <div className="ar-row">
+              <button
+                disabled={!inside || frame === c.start}
+                onClick={() => perform({ type: 'trim', from: frame, to: c.start + c.frames })}
+              >
+                Trim to in
+              </button>
+              <button
+                disabled={!inside || frame + 1 === c.start + c.frames}
+                onClick={() => perform({ type: 'trim', from: c.start, to: frame + 1 })}
+              >
+                Trim to out
+              </button>
+            </div>
+          </details>
+        </section>
+      )}
+      {show('keyframes') && (!p.motionGraphics || p.design) && keyframes}
     </>
   )
 }

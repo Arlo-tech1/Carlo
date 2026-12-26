@@ -11,6 +11,7 @@ import {
   saveDraftThumbnail,
   revisions,
   cloudProjects,
+  prepareCloudDraft,
   hydrateCloudDraft,
   syncCloudDraft,
 } from './browserStorage.ts'
@@ -89,6 +90,9 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           void (async () => {
             let completed = 0
             let failed = 0
+            await Promise.all(
+              pending.map((draft) => prepareCloudDraft(draft.id, draft.plan).catch(() => {})),
+            )
             for (const draft of pending) {
               try {
                 await syncCloudDraft(draft.id, draft.plan)

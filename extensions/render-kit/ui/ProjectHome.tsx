@@ -88,6 +88,7 @@ type Props = {
   lastId: string | null
   busy: boolean
   problem: string
+  syncStatus?: string
   account?: { signOut: () => void }
   create: (plan: Plan) => void
   resume: (draft: Draft) => void
@@ -100,6 +101,7 @@ export function ProjectHome({
   lastId,
   busy,
   problem,
+  syncStatus,
   account,
   create,
   resume,
@@ -195,6 +197,11 @@ export function ProjectHome({
         {problem && (
           <p className="ch-message ch-error" role="alert">
             {problem}
+          </p>
+        )}
+        {syncStatus && (
+          <p className="ch-message" role="status">
+            {syncStatus}
           </p>
         )}
 

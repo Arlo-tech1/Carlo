@@ -25,6 +25,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   const [active, open] = useState<{ id: string; plan: Plan }>()
   const [list, update] = useState<Draft[]>([])
   const [problem, report] = useState('')
+  const [syncStatus, setSyncStatus] = useState('')
   const [history, setHistory] = useState<Awaited<ReturnType<typeof revisions>>>([])
   const [variant, setVariant] = useState('1080x1920')
   const [storage, setStorage] = useState('')
@@ -61,31 +62,48 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
       }
       try {
         const cloud = await cloudProjects()
-        const merged = new Map(cloud.map((row) => [row.id, row]))
-        let syncFailures = 0
+        const cloudById = new Map(cloud.map((row) => [row.id, row]))
+        const merged = new Map(cloudById)
+        const pending = local.filter((draft) => {
+          const remote = cloudById.get(draft.id)
+          return (
+            draft.id !== 'sample' &&
+            (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
+          )
+        })
         for (const draft of local) {
           let remote = merged.get(draft.id)
           if (
             draft.id !== 'sample' &&
             (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
-          ) {
-            try {
-              await syncCloudDraft(draft.id, draft.plan)
-              remote = { ...draft, updatedAt: Date.now(), cloud: true }
-            } catch {
-              syncFailures++
-              remote = draft
-            }
-          }
+          ) remote = draft
           merged.set(draft.id, remote ?? draft)
         }
         const rows = [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         update(rows)
-        if (syncFailures)
-          report(
-            `${syncFailures} draft${syncFailures === 1 ? '' : 's'} could not sync yet. ` +
-              'Keep Carlo open and check that imported files are available in this browser.',
-          )
+        if (pending.length) {
+          setSyncStatus(`Syncing your drafts to your Carlo account…`)
+          void (async () => {
+            let completed = 0
+            let failed = 0
+            for (const draft of pending) {
+              try {
+                await syncCloudDraft(draft.id, draft.plan)
+                completed++
+              } catch {
+                failed++
+              }
+              setSyncStatus(`Synced ${completed} of ${pending.length} drafts…`)
+            }
+            setSyncStatus(
+              failed
+                ? `${completed} of ${pending.length} drafts synced. Keep Carlo open and check imported files.`
+                : `All ${completed} drafts are synced to your account.`,
+            )
+          })()
+        } else {
+          setSyncStatus('')
+        }
         return rows
       } catch (error) {
         report(
@@ -128,16 +146,14 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   async function resumeDraft(draft: Draft) {
     await transfer(async () => {
       if (draft.cloud) await hydrateCloudDraft(draft)
-      else if (account) {
-        try {
-          await syncCloudDraft(draft.id, draft.plan)
-        } catch (error) {
-          report(
-            'Opened this device’s copy, but cloud sync failed. ' +
-              (error instanceof Error ? error.message : ''),
-          )
-        }
-      }
+      else if (account)
+        void syncCloudDraft(draft.id, draft.plan).catch((error) =>
+          window.dispatchEvent(
+            new CustomEvent('arlo-cloud-error', {
+              detail: error instanceof Error ? error.message : 'Cloud sync failed.',
+            }),
+          ),
+        )
       enter(draft.id, draft.plan)
     })
   }
@@ -181,6 +197,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         busy={busy}
         problem={problem}
         account={account}
+        syncStatus={syncStatus}
         create={(plan) => void launch(crypto.randomUUID(), plan)}
         resume={(draft) => void resumeDraft(draft)}
         restore={restoreFile}

@@ -1,3 +1,4 @@
+import { syncPages } from './pages.ts'
 import { resizedCopy } from './variants.ts'
 import { templates, designPlan } from './design.ts'
 import { useState, useEffect, useRef } from 'react'
@@ -65,21 +66,23 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         const cloud = await cloudProjects()
         const cloudById = new Map(cloud.map((row) => [row.id, row]))
         const merged = new Map(cloudById)
+        const resumesUpload = (draft: Draft, remote?: Draft) =>
+          remote?.syncing && JSON.stringify(parsePlan(syncPages(draft.plan))) === JSON.stringify(remote.plan)
         const pending = local.filter((draft) => {
           const remote = cloudById.get(draft.id)
           return (
             draft.id !== 'sample' &&
-            (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
+            (!remote || resumesUpload(draft, remote) || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
           )
         })
         for (const draft of local) {
           let remote = merged.get(draft.id)
           if (
             draft.id !== 'sample' &&
-            (!remote || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
+            (!remote || resumesUpload(draft, remote) || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
           ) remote = draft
           if (remote?.cloud && draft.id === remote.id) {
-            remote = { ...remote, ...draft, cloud: true, syncing: remote.syncing }
+            remote = { ...remote, thumbnail: draft.thumbnail }
           }
           merged.set(draft.id, remote ?? draft)
         }
@@ -130,7 +133,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     const currentId = window.history.state?.carloProject
     void load().then((rows) => {
       const previous = rows.find((row) => row.id === currentId)
-      if (previous) void resumeDraft(previous)
+      if (previous && !previous.syncing) void resumeDraft(previous)
       if (!previous && currentId === 'sample') open({ id: 'sample', plan: demo })
       setLoading(false)
     })

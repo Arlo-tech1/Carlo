@@ -28,7 +28,7 @@ async function store<T>(key: string, value?: T) {
   })
 }
 type DraftDetails = { updatedAt?: number; thumbnail?: string }
-export type Draft = DraftDetails & { id: string; plan: Plan; cloud?: boolean }
+export type Draft = DraftDetails & { id: string; plan: Plan; cloud?: boolean; syncing?: boolean }
 export type Revision = { time: number; plan: Plan }
 export async function revisions(id: string) {
   return (await store<Revision[]>('history/' + id)) ?? []
@@ -587,7 +587,7 @@ export async function cloudProjects(): Promise<Draft[]> {
   const rows = (await cloudResponse(response)) as unknown as Array<{
     id: string
     name: string
-    plan: Plan
+    plan: Plan & { _carloSyncing?: boolean }
     updated_at: string
   }>
   return rows.map((row) => ({
@@ -595,6 +595,7 @@ export async function cloudProjects(): Promise<Draft[]> {
     plan: parsePlan(row.plan),
     updatedAt: new Date(row.updated_at).getTime(),
     cloud: true,
+    syncing: row.plan?._carloSyncing === true,
   }))
 }
 
@@ -607,9 +608,33 @@ async function performCloudDraftSync(id: string, plan: Plan) {
   const session = await activeCloudSession()
   if (!session) throw Error('Sign in again to sync this project.')
   const current = parsePlan(syncPages(plan))
+  const saveCloudPlan = async (syncing: boolean) => {
+    const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        id,
+        owner_id: session.user.id,
+        name: current.name,
+        plan: syncing ? { ...current, _carloSyncing: true } : current,
+        updated_at: new Date().toISOString(),
+      }),
+    })
+    await cloudResponse(response)
+  }
+  // Publish the draft record first so another signed-in device can see that
+  // this project exists while its media is still uploading.
+  await saveCloudPlan(true)
   for (const src of new Set(assetPaths(current))) {
     const key = session.user.id + '/' + id + '/' + src
     if (uploadedAssets.has(key)) continue
+    if (await store<boolean>('cloud-uploaded/' + key)) {
+      uploadedAssets.add(key)
+      continue
+    }
     const file = await store<Blob>('asset/' + src)
     if (!file) throw Error('A project file is missing from this browser. Restore a backup before syncing.')
     const path = cloudObjectPath(session.user.id, id, src)
@@ -626,22 +651,9 @@ async function performCloudDraftSync(id: string, plan: Plan) {
     )
     await cloudResponse(response)
     uploadedAssets.add(key)
+    await store('cloud-uploaded/' + key, true)
   }
-  const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
-    body: JSON.stringify({
-      id,
-      owner_id: session.user.id,
-      name: current.name,
-      plan: current,
-      updated_at: new Date().toISOString(),
-    }),
-  })
-  await cloudResponse(response)
+  await saveCloudPlan(false)
 }
 
 export async function hydrateCloudDraft(draft: Draft) {

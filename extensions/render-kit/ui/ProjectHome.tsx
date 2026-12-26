@@ -91,6 +91,7 @@ type Props = {
   syncStatus?: string
   account?: { signOut: () => void }
   create: (plan: Plan) => void
+  remove: (draft: Draft) => void
   resume: (draft: Draft) => void
   restore: (file: File) => void
   sample: () => void
@@ -104,6 +105,7 @@ export function ProjectHome({
   syncStatus,
   account,
   create,
+  remove,
   resume,
   restore,
   sample,
@@ -228,9 +230,9 @@ export function ProjectHome({
                 const { id, plan, thumbnail, updatedAt } = draft
                 const Icon = plan.design ? Image : Clapperboard
                 return (
+                  <div key={id} style={{ display: "grid", gap: 4, minWidth: 0 }}>
                   <button
                     type="button"
-                    key={id}
                     className="ch-draft"
                     disabled={busy || draft.syncing}
                     onClick={() => resume(draft)}
@@ -251,6 +253,13 @@ export function ProjectHome({
                       </small>
                     </span>
                   </button>
+                  <button type="button" className="ch-quiet" disabled={busy}
+                    aria-label={'Delete ' + plan.name}
+                    onClick={() => {
+                      const scope = account && id !== 'sample' ? 'your account on all devices' : 'this device'
+                      if (window.confirm('Delete “' + plan.name + '” from ' + scope + '?')) remove(draft)
+                    }}>Delete</button>
+                  </div>
                 )
               })}
             </div>

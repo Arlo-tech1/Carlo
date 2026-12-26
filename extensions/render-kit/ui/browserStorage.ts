@@ -579,18 +579,20 @@ async function cloudRequest(path: string, init: RequestInit = {}) {
   return { response, session }
 }
 
-export async function cloudProjects(): Promise<Draft[]> {
+export async function cloudProjects() {
   const { response } = await cloudRequest(
-    '/rest/v1/carlo_projects?select=id,name,plan,updated_at&order=updated_at.desc',
+    '/rest/v1/carlo_projects?select=id,name,plan,updated_at,deleted_at&order=updated_at.desc',
     { headers: { Accept: 'application/json' }, cache: 'no-store' },
   )
   const rows = (await cloudResponse(response)) as unknown as Array<{
     id: string
     name: string
+    deleted_at: string | null
     plan: Plan & { _carloSyncing?: boolean }
     updated_at: string
   }>
-  return rows.map((row) => {
+  const deleted = new Set(rows.filter(row => row.deleted_at).map(row => row.id))
+  const drafts = rows.filter(row => !row.deleted_at).map((row) => {
     const { _carloSyncing, ...plan } = row.plan
     return {
       id: row.id,
@@ -600,6 +602,34 @@ export async function cloudProjects(): Promise<Draft[]> {
       syncing: _carloSyncing === true,
     }
   })
+  return { drafts, deleted }
+}
+
+export async function deleteProject(draft: Draft, signedIn: boolean) {
+  const { id } = draft
+  if (signedIn && id !== 'sample') {
+    const session = await activeCloudSession()
+    if (!session) throw Error('Sign in again to delete this project.')
+    const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ id, owner_id: session.user.id, name: draft.plan.name,
+        plan: draft.plan, deleted_at: new Date().toISOString() }),
+    })
+    await cloudResponse(response)
+  }
+  await removeDeviceDraft(id)
+}
+
+export async function removeDeviceDraft(id: string) {
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite')
+    for (const prefix of ['plan/', 'details/', 'history/']) tx.objectStore('files').delete(prefix + id)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error ?? Error('Could not remove local draft.'))
+  })
+  if (localStorage.getItem('arlo-last') === id) localStorage.removeItem('arlo-last')
 }
 
 function cloudObjectPath(userId: string, projectId: string, src: string) {

@@ -12,6 +12,8 @@ import {
   saveDraftThumbnail,
   revisions,
   cloudProjects,
+  deleteProject,
+  removeDeviceDraft,
   prepareCloudDraft,
   hydrateCloudDraft,
   syncCloudDraft,
@@ -57,13 +59,15 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   }, [projectsOpen])
   async function load() {
     try {
-      const local = await projects()
+      let local = await projects()
       if (!account) {
         update(local)
         return local
       }
       try {
-        const cloud = await cloudProjects()
+        const { drafts: cloud, deleted } = await cloudProjects()
+        await Promise.all(local.filter(draft => deleted.has(draft.id)).map(draft => removeDeviceDraft(draft.id)))
+        local = local.filter(draft => !deleted.has(draft.id))
         const cloudById = new Map(cloud.map((row) => [row.id, row]))
         const merged = new Map(cloudById)
         const resumesUpload = (draft: Draft, remote?: Draft) =>
@@ -208,6 +212,10 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         problem={problem}
         account={account}
         syncStatus={syncStatus}
+        remove={(draft) => void transfer(async () => {
+          await deleteProject(draft, !!account)
+          update(rows => rows.filter(row => row.id !== draft.id))
+        })}
         create={(plan) => void launch(crypto.randomUUID(), plan)}
         resume={(draft) => void resumeDraft(draft)}
         restore={restoreFile}

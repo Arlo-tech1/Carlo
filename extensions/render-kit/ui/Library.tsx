@@ -20,8 +20,10 @@ import { IconButton } from './Controls.tsx'
 import type { Previews } from './previews.ts'
 import { time } from './previews.ts'
 import { Waveform } from './Waveform.tsx'
-import { templates } from './design.ts'
+import { templates, designPlan } from './design.ts'
+import { PagePreview } from './Pages.tsx'
 import type { AddTool } from './Workspace.tsx'
+const previewsById = new Map(templates.map((item) => [item.id, designPlan(item.id, '')]))
 const styles = ['none', 'rise', 'typewriter', 'tracking', 'pop', 'fade', 'slide'] as const
 const names = ['Plain text', 'Rise up', 'Typewriter', 'Wide tracking', 'Pop in', 'Soft fade', 'Slide in']
 export function Library({
@@ -110,8 +112,11 @@ export function Library({
                     key={item.id}
                     disabled={!template}
                     onClick={() => template?.(item.id)}
-                    style={{ borderLeft: '4px solid ' + item.accent }}
+                    className="template-tile"
                   >
+                    <span className="template-view" style={{ background: item.background }}>
+                      <PagePreview plan={previewsById.get(item.id)!} size={280} />
+                    </span>
                     {item.name}
                     <small>
                       {item.width} × {item.height}
@@ -123,7 +128,7 @@ export function Library({
         ) : page === 'Elements' ? (
           <>
             <h3>Frames</h3>
-            <p>Add an outline frame. For photos, choose Shape & effects → Photo frame.</p>
+            <p>Add an outline frame. For photos, choose Effects → Photo frame.</p>
             <div className="tool-grid">
               {shapes
                 .filter(
@@ -152,7 +157,7 @@ export function Library({
           </>
         ) : page === 'Text' ? (
           <>
-            <h3>Add text at playhead</h3>
+            <h3>{plan.design ? 'Add text' : 'Add text at playhead'}</h3>
             <div className="tool-grid">
               {styles.map(
                 (s, i) =>
@@ -179,9 +184,7 @@ export function Library({
                 .map((t) => (
                   <button
                     key={t}
-                    disabled={
-                      !current || !['image', 'video'].includes(current.kind) || current.frames < 2
-                    }
+                    disabled={!current || !['image', 'video'].includes(current.kind) || current.frames < 2}
                     aria-pressed={current?.transition === t}
                     onClick={() => transition(t)}
                   >
@@ -230,9 +233,7 @@ export function Library({
                           <Icon />
                         </i>
                         <em>
-                          {seconds(n, plan.rate) < 1
-                            ? seconds(n, plan.rate).toFixed(2) + 's'
-                            : time(n, plan)}
+                          {seconds(n, plan.rate) < 1 ? seconds(n, plan.rate).toFixed(2) + 's' : time(n, plan)}
                         </em>
                       </span>
                       <span className="asset-label">{c.id}</span>
@@ -261,9 +262,7 @@ export function Library({
                 <strong>
                   {query ? 'No matches' : page === 'Audio' ? 'No audio clips' : 'Your media goes here'}
                 </strong>
-                <small>
-                  {query ? 'Try another name.' : 'Import files or drop them into the editor.'}
-                </small>
+                <small>{query ? 'Try another name.' : 'Import files or drop them into the editor.'}</small>
               </div>
             )}
           </>

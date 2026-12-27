@@ -136,7 +136,8 @@ export function Monitor({
   const pickerId = useId()
   const picker = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (layerPicker) picker.current?.querySelector<HTMLButtonElement>('li button')?.focus()
+    if (layerPicker)
+      picker.current?.querySelector<HTMLButtonElement>('li button')?.focus({ preventScroll: true })
   }, [layerPicker])
   const overlapping = overlap?.frame === frame && overlap.plan === p ? overlap.ids : []
   const count = duration(p)
@@ -144,6 +145,8 @@ export function Monitor({
     () => (openComposition ? compositionEditorPlan(p, openComposition) : p),
     [p, openComposition],
   )
+  const [viewTools, showViewTools] = useState(false)
+  useEffect(() => showViewTools(false), [selected])
   const [draftQuality, setDraftQuality] = useState(false)
   const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
   const [before, compare] = useState(false)
@@ -191,7 +194,7 @@ export function Monitor({
     else motionError('This layer cannot store another motion keyframe.')
   }
   const [editTextRequest, requestTextEdit] = useState(0)
-  const [menu, setMenu] = useState<{ selection?: string }>()
+  const [menu, setMenu] = useState<{ selection?: string; x?: number; y?: number }>()
   useEffect(() => {
     setMenu(undefined)
     showLayerPicker(false)
@@ -199,9 +202,7 @@ export function Monitor({
   const more = useRef<HTMLButtonElement>(null)
   const activeLayer =
     director && !playing && !busy
-      ? p.clips.find(
-          (c) => c.id === selected && !c.hidden && frame >= c.start && frame < c.start + c.frames,
-        )
+      ? p.clips.find((c) => c.id === selected && !c.hidden && frame >= c.start && frame < c.start + c.frames)
       : undefined
   const title = activeLayer?.kind !== 'audio' ? activeLayer : undefined
   const handles = title ? [title] : []
@@ -258,10 +259,7 @@ export function Monitor({
     function tick() {
       if (playback.current)
         update(
-          Math.min(
-            count - 1,
-            Math.floor((playback.current.currentTime * p.rate.num) / p.rate.den + 0.0001),
-          ),
+          Math.min(count - 1, Math.floor((playback.current.currentTime * p.rate.num) / p.rate.den + 0.0001)),
         )
       id = requestAnimationFrame(tick)
     }
@@ -393,7 +391,7 @@ export function Monitor({
     event.preventDefault()
     flushSync(openMenu)
     if (hit && hit !== selected) select?.(hit, false)
-    setMenu({ selection: hit })
+    setMenu({ selection: hit, x: event.clientX, y: event.clientY })
   }
   function openMore() {
     if (menu) return setMenu(undefined)
@@ -403,7 +401,7 @@ export function Monitor({
   }
   function closeMenu(restoreFocus = false) {
     setMenu(undefined)
-    if (restoreFocus) more.current?.focus()
+    if (restoreFocus) requestAnimationFrame(() => more.current?.focus())
   }
   function previewMotion(point?: MotionPoint) {
     if (!point || !motionClip) {
@@ -419,17 +417,33 @@ export function Monitor({
   }
   function closeLayerPicker() {
     showLayerPicker(false)
-    overlapButton.current?.focus()
+    requestAnimationFrame(() => overlapButton.current?.focus())
   }
   return (
     <div className="ar-work">
       <div className="ar-monitor">
-        <div className="monitor-actions" key={activeLayer?.kind ?? 'canvas'}>
-          <div className="ar-monitorbar">
+        <div
+          className="monitor-actions"
+          inert={
+            !playing &&
+            !busy &&
+            ((layerPicker && overlapping.length > 1) ||
+              (!!menu && (!menu.selection || menu.selection === selected)))
+          }
+          key={activeLayer?.kind ?? 'canvas'}
+        >
+          <div className="ar-monitorbar" hidden={!!activeLayer && !viewTools}>
             {!p.design && <h3>{p.motionGraphics ? 'Motion' : 'Player'}</h3>}
-            <button type="button" onClick={deselect} title="Select canvas background">
-              Canvas
-            </button>
+            {activeLayer ? (
+              <button type="button" onClick={() => showViewTools(false)}>
+                Back to layer
+              </button>
+            ) : (
+              <button type="button" onClick={deselect} title="Select canvas background">
+                Canvas
+              </button>
+            )}
+            {!activeLayer && canPaste && <button onClick={() => action('paste')}>Paste</button>}
             <span className="monitor-dimensions">
               {director
                 ? p.width + ' × ' + p.height + ' · ' + +(p.rate.num / p.rate.den).toFixed(2) + ' fps'
@@ -438,7 +452,7 @@ export function Monitor({
                   : 'Offline render'}
             </span>
             <span className="ar-push" />
-            {(!p.design || !activeLayer) && (
+            {(!p.design || !activeLayer || viewTools) && (
               <label className="canvas-background" title="Canvas background color">
                 <input
                   type="color"
@@ -500,8 +514,9 @@ export function Monitor({
             </IconButton>
             {director && <small className="canvas-tip">Click to select · Drag to move</small>}
           </div>
-          {director && (activeLayer || canPaste || overlapping.length > 1) && !playing && !busy && (
+          {director && activeLayer && !viewTools && !playing && !busy && (
             <CanvasToolbar
+              view={() => showViewTools(true)}
               action={action}
               handleBar={setHandleBar}
               selectionTools={selectionTools}
@@ -532,6 +547,19 @@ export function Monitor({
             />
           )}
         </div>
+        {!playing &&
+          !busy &&
+          ((layerPicker && overlapping.length > 1) ||
+            (menu && (!menu.selection || menu.selection === selected))) && (
+            <div
+              className="action-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                closeMenu()
+                showLayerPicker(false)
+              }}
+            />
+          )}
         {layerPicker && overlapping.length > 1 && !playing && !busy && (
           <div
             className="canvas-layer-picker"
@@ -539,6 +567,9 @@ export function Monitor({
             id={pickerId}
             role="group"
             aria-label="Overlapping layers"
+            onBlur={(e) => {
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) showLayerPicker(false)
+            }}
             onKeyDown={(event) => {
               event.stopPropagation()
               if (event.key === 'Escape') closeLayerPicker()
@@ -576,6 +607,7 @@ export function Monitor({
         )}
         {menu && !playing && !busy && (!menu.selection || menu.selection === selected) && (
           <CanvasActionMenu
+            anchor={menu}
             selection={
               menu.selection
                 ? { name: menu.selection, locked: selectionLocked, kind: activeLayer?.kind }

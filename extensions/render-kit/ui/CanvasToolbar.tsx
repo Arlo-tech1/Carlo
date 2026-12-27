@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import {
+  Settings2,
   Lock,
   Unlock,
   Copy,
@@ -21,6 +22,7 @@ import type { EditTask } from './Workspace.tsx'
 export type LayerTool = EditTask
 
 type Props = {
+  view: () => void
   action: (op: 'lock' | 'unlock' | 'duplicate' | 'delete') => void
   selectionTools?: ReactNode
   handleBar: (element: HTMLDivElement | null) => void
@@ -44,6 +46,7 @@ type Props = {
 }
 
 export function CanvasToolbar({
+  view,
   action,
   selectionTools,
   handleBar,
@@ -69,208 +72,235 @@ export function CanvasToolbar({
   const media = clip?.kind === 'image' || clip?.kind === 'video'
   return (
     <div className="canvas-selection-bar" role="group" aria-label="Selected layer actions">
-      {selectionTools}
-      {clip && (
-        <div className="selection-quick">
-          <button
-            aria-label={locked ? 'Unlock selection' : 'Lock selection'}
-            onClick={() => action(locked ? 'unlock' : 'lock')}
-          >
-            {locked ? <Unlock /> : <Lock />}
-          </button>
-          <button aria-label="Duplicate selection" disabled={locked} onClick={() => action('duplicate')}>
-            <Copy />
-          </button>
-          <button aria-label="Delete selection" disabled={locked} onClick={() => action('delete')}>
-            <Trash2 />
-          </button>
-        </div>
-      )}
-      {clip && clip.kind !== 'audio' && (
-        <button onClick={() => openTool('style')}>
-          <WandSparkles /> Shape & effects
-        </button>
-      )}
-      {clip?.kind === 'shape' && (
-        <>
-          <button onClick={() => openTool('shape')}>Shape</button>
-          <div className="canvas-number">
-            <Field
-              label="Canvas shape width"
-              value={clip.w!}
-              min={1}
-              max={16384}
+      <div className="selection-scroll">
+        {selectionTools}
+        {clip?.kind === 'shape' && (
+          <>
+            <button onClick={() => openTool('shape')}>Shape</button>
+            <div className="canvas-number">
+              <Field
+                label="Canvas shape width"
+                value={clip.w!}
+                min={1}
+                max={16384}
+                disabled={locked}
+                set={(w) => update({ w })}
+              />
+            </div>
+            <div className="canvas-number">
+              <Field
+                label="Canvas shape height"
+                value={clip.h!}
+                min={1}
+                max={16384}
+                disabled={locked}
+                set={(h) => update({ h })}
+              />
+            </div>
+          </>
+        )}
+        {clip?.kind === 'text' && (
+          <>
+            <button
+              type="button"
+              title="Edit selected text"
+              aria-label="Edit selected text"
               disabled={locked}
-              set={(w) => update({ w })}
-            />
-          </div>
-          <div className="canvas-number">
-            <Field
-              label="Canvas shape height"
-              value={clip.h!}
-              min={1}
-              max={16384}
+              onClick={editText}
+            >
+              <Type /> Edit
+            </button>
+            <button
+              type="button"
+              aria-label="Browse and import fonts"
+              title={clip.fontLabel ?? clip.font ?? 'Inter'}
               disabled={locked}
-              set={(h) => update({ h })}
+              onClick={openFonts}
+            >
+              <span className="selection-font">{clip.fontLabel ?? clip.font ?? 'Inter'}</span>
+            </button>
+            <div className="canvas-number">
+              <Field
+                key={clip.id}
+                label="Canvas text size"
+                min={1}
+                max={2000}
+                value={clip.size}
+                set={(size) => update({ size })}
+                disabled={locked}
+              />
+            </div>
+            <select
+              aria-label="Canvas text alignment"
+              value={clip.align ?? 'center'}
+              disabled={locked}
+              onChange={(event) => update({ align: event.target.value as Clip['align'] })}
+            >
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </>
+        )}
+        {(clip?.kind === 'text' || clip?.kind === 'shape') && (
+          <input
+            className="canvas-fill"
+            aria-label="Canvas fill color"
+            title="Fill color"
+            type="color"
+            disabled={locked}
+            value={clip.color}
+            onChange={(event) => update({ color: event.target.value })}
+          />
+        )}
+        {clip?.kind === 'text' && <button onClick={() => openTool('text')}>Type settings</button>}
+        {media && (
+          <>
+            <input
+              ref={filePicker}
+              hidden
+              type="file"
+              aria-label="Choose replacement media"
+              accept={clip.kind === 'image' ? 'image/*' : 'video/*'}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) replace(file)
+              }}
             />
-          </div>
-        </>
-      )}
-      {clip?.kind === 'text' && (
-        <>
-          <button
-            type="button"
-            title="Edit selected text"
-            aria-label="Edit selected text"
-            disabled={locked}
-            onClick={editText}
-          >
-            <Type /> Edit
-          </button>
-          <button
-            type="button"
-            aria-label="Browse and import fonts"
-            title={clip.fontLabel ?? clip.font ?? 'Inter'}
-            disabled={locked}
-            onClick={openFonts}
-          >
-            Fonts
-          </button>
+            <button
+              type="button"
+              title="Replace media"
+              aria-label="Replace media"
+              disabled={locked || replacing}
+              onClick={() => filePicker.current?.click()}
+            >
+              <Replace /> <span>{replacing ? 'Replacing…' : 'Replace'}</span>
+            </button>
+            <button
+              type="button"
+              title="Crop source"
+              aria-label="Crop source"
+              onClick={() => openTool('crop')}
+            >
+              <Crop /> <span>Crop</span>
+            </button>
+            <button type="button" onClick={() => openTool('adjust')}>
+              <SlidersHorizontal /> Adjust
+            </button>
+          </>
+        )}
+        {(clip?.kind === 'image' || clip?.kind === 'shape') && (
+          <button onClick={() => openTool('position')}>Opacity</button>
+        )}
+        {clip?.kind === 'audio' && (
           <div className="canvas-number">
             <Field
               key={clip.id}
-              label="Canvas text size"
-              min={1}
-              max={2000}
-              value={clip.size}
-              set={(size) => update({ size })}
+              label="Canvas volume percentage"
+              min={0}
+              max={400}
+              value={Math.round(clip.volume * 100)}
+              set={(volume) => update({ volume: volume / 100 })}
               disabled={locked}
             />
           </div>
-          <select
-            aria-label="Canvas text alignment"
-            value={clip.align ?? 'center'}
-            disabled={locked}
-            onChange={(event) => update({ align: event.target.value as Clip['align'] })}
-          >
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
-          </select>
-        </>
-      )}
-      {(clip?.kind === 'text' || clip?.kind === 'shape') && (
-        <input
-          className="canvas-fill"
-          aria-label="Canvas fill color"
-          title="Fill color"
-          type="color"
-          disabled={locked}
-          value={clip.color}
-          onChange={(event) => update({ color: event.target.value })}
-        />
-      )}
-      {media && (
-        <>
-          <input
-            ref={filePicker}
-            hidden
-            type="file"
-            aria-label="Choose replacement media"
-            accept={clip.kind === 'image' ? 'image/*' : 'video/*'}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) replace(file)
-            }}
-          />
+        )}
+        {(clip?.kind === 'video' || clip?.kind === 'audio') && (
           <button
             type="button"
-            title="Replace media"
-            aria-label="Replace media"
-            disabled={locked || replacing}
-            onClick={() => filePicker.current?.click()}
+            aria-pressed={clip.mute}
+            disabled={locked}
+            onClick={() => update({ mute: !clip.mute })}
           >
-            <Replace /> <span>{replacing ? 'Replacing…' : 'Replace'}</span>
+            Mute
           </button>
+        )}
+        {(clip?.kind === 'video' || clip?.kind === 'audio') && (
+          <button type="button" title="Timing" aria-label="Timing" onClick={() => openTool('timing')}>
+            <Clock3 /> <span>Timing</span>
+          </button>
+        )}
+        {clip && clip.kind !== 'audio' && (
           <button
             type="button"
-            title="Crop source"
-            aria-label="Crop source"
-            onClick={() => openTool('crop')}
+            title="Edit layer controls"
+            aria-label="Position"
+            onClick={() => openTool('position')}
           >
-            <Crop /> <span>Crop</span>
+            <SlidersHorizontal /> <span>Position</span>
           </button>
-          <button type="button" onClick={() => openTool('adjust')}>
-            <SlidersHorizontal /> Adjust
+        )}
+        {motionGraphics && clip && (
+          <button
+            type="button"
+            title="Open keyframes"
+            aria-label="Animate layer"
+            onClick={() => openTool('keyframes')}
+          >
+            <Diamond /> <span>Animate</span>
           </button>
-        </>
-      )}
-      {(clip?.kind === 'image' || clip?.kind === 'shape') && (
-        <button onClick={() => openTool('position')}>Opacity</button>
-      )}
-      {clip?.kind === 'audio' && (
-        <div className="canvas-number">
-          <Field
-            key={clip.id}
-            label="Canvas volume percentage"
-            min={0}
-            max={400}
-            value={Math.round(clip.volume * 100)}
-            set={(volume) => update({ volume: volume / 100 })}
-            disabled={locked}
-          />
-        </div>
-      )}
-      {(clip?.kind === 'video' || clip?.kind === 'audio') && (
-        <button
-          type="button"
-          aria-pressed={clip.mute}
-          disabled={locked}
-          onClick={() => update({ mute: !clip.mute })}
-        >
-          Mute
-        </button>
-      )}
-      {(clip?.kind === 'video' || clip?.kind === 'audio') && (
-        <button type="button" title="Timing" aria-label="Timing" onClick={() => openTool('timing')}>
-          <Clock3 /> <span>Timing</span>
-        </button>
-      )}
-      {clip && clip.kind !== 'audio' && (
-        <button
-          type="button"
-          title="Edit layer controls"
-          aria-label="Position"
-          onClick={() => openTool('position')}
-        >
-          <SlidersHorizontal /> <span>Position</span>
-        </button>
-      )}
-      {motionGraphics && clip && (
-        <button
-          type="button"
-          title="Open keyframes"
-          aria-label="Animate layer"
-          onClick={() => openTool('keyframes')}
-        >
-          <Diamond /> <span>Animate</span>
-        </button>
-      )}
-      {overlaps > 1 && (
-        <button
-          ref={overlapButton}
-          type="button"
-          className="overlap-trigger"
-          aria-label="Pick overlapping layer"
-          aria-expanded={overlapOpen}
-          aria-controls={overlapId}
-          title="Pick overlapping layer"
-          onClick={showOverlap}
-        >
-          <Layers aria-hidden="true" /> <span>Overlap</span> ({overlaps})
-        </button>
-      )}
+        )}
+        {(clip?.kind === 'video' || clip?.kind === 'audio') && (
+          <button onClick={() => openTool('audio')}>Audio</button>
+        )}
+        {clip && (
+          <div className="selection-quick">
+            <button
+              title={locked ? 'Unlock selection' : 'Lock selection'}
+              aria-label={locked ? 'Unlock selection' : 'Lock selection'}
+              onClick={() => action(locked ? 'unlock' : 'lock')}
+            >
+              {locked ? <Unlock /> : <Lock />}
+            </button>
+            <button
+              title="Duplicate selection"
+              aria-label="Duplicate selection"
+              disabled={locked}
+              onClick={() => action('duplicate')}
+            >
+              <Copy />
+            </button>
+            <button
+              title="Delete selection"
+              aria-label="Delete selection"
+              disabled={locked}
+              onClick={() => action('delete')}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        )}
+        {clip && clip.kind !== 'audio' && (
+          <button onClick={() => openTool('style')}>
+            <WandSparkles /> Effects
+          </button>
+        )}
+        {overlaps > 1 && (
+          <button
+            ref={overlapButton}
+            type="button"
+            className="overlap-trigger"
+            aria-label="Pick overlapping layer"
+            aria-expanded={overlapOpen}
+            aria-controls={overlapId}
+            title="Pick overlapping layer"
+            onClick={showOverlap}
+          >
+            <Layers aria-hidden="true" /> <span>Overlap</span> ({overlaps})
+          </button>
+        )}
+        <div ref={handleBar} className="transform-handles" />
+      </div>
+      <button
+        type="button"
+        className="canvas-settings"
+        onClick={view}
+        aria-label="Canvas settings"
+        title="Background, motion paths and preview"
+      >
+        <Settings2 />
+      </button>
       <button
         ref={moreButton}
         type="button"
@@ -281,7 +311,6 @@ export function CanvasToolbar({
       >
         <Ellipsis /> <span>More</span>
       </button>
-      <div ref={handleBar} className="transform-handles" />
     </div>
   )
 }

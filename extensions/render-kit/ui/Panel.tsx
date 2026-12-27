@@ -5,7 +5,23 @@ import { shareProject } from './browserStorage.ts'
 import { designPlan } from './design.ts'
 import { WorkspaceRail, FeatureSearch, TaskHeading, taskNames } from './Workspace.tsx'
 import type { AddTool, EditTask } from './Workspace.tsx'
-import { Undo2, Redo2, Search, Share2, Ellipsis } from 'lucide-react'
+import mark from './carlo.svg'
+import {
+  Undo2,
+  Redo2,
+  Search,
+  Share2,
+  Ellipsis,
+  ChevronDown,
+  PanelBottomClose,
+  PanelBottomOpen,
+  Diamond,
+  AudioLines,
+  Palette,
+  Blend,
+  CloudCheck,
+  CloudOff,
+} from 'lucide-react'
 import { ProjectTools } from './ProjectTools.tsx'
 import { makeComposition, copyComposition, updateCompositions } from './compositions.ts'
 import { Assistant } from './Assistant.tsx'
@@ -50,16 +66,7 @@ import {
   Scissors,
   Image,
 } from 'lucide-react'
-import {
-  dimensions,
-  duration,
-  range,
-  seconds,
-  parsePlan,
-  optionsSchema,
-  clamp,
-  layer,
-} from '../src/plan.ts'
+import { dimensions, duration, range, seconds, parsePlan, optionsSchema, clamp, layer } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import type { Settings, Plan, Clip, Property } from '../src/plan.ts'
 import type { Progress, render } from '../src/render.ts'
@@ -106,6 +113,7 @@ function projectThumbnail(canvas: HTMLCanvasElement | null) {
 }
 export function Panel({
   initial,
+  synced,
   endpoint = './',
   projectId,
   manage,
@@ -115,6 +123,7 @@ export function Panel({
 }: {
   create?: (plan: Plan) => void
   initial: Plan
+  synced?: boolean
   endpoint?: string
   projectId?: string
   manage?: (plan: Plan) => void
@@ -137,9 +146,11 @@ export function Panel({
   const previews = usePreviews(p)
   const [playing, setPlaying] = useState(false)
   const [assistant, ask] = useState(false)
-  const [mediaVisible, showMedia] = useState(false)
+  const [mediaVisible, showMedia] = useState(
+    () => !!director && initial.clips.every((c) => c.id === 'Blank canvas') && !initial.motionGraphics,
+  )
   const [inspectorVisible, showInspector] = useState(false)
-  const [addTool, setAddTool] = useState<AddTool>('Media')
+  const [addTool, setAddTool] = useState<AddTool>(initial.design ? 'Elements' : 'Media')
   const [editTask, setEditTask] = useState<EditTask>('all')
   const [searchOpen, setSearchOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -147,9 +158,22 @@ export function Panel({
   const [shareMessage, setShareMessage] = useState('')
   const [zoom, setZoom] = useState(1)
   const [layersOpen, setLayersOpen] = useState(false)
+  const [collapsed, collapse] = useState(() => window.innerHeight < 500)
+  useEffect(() => {
+    const landscape = window.matchMedia('(max-height:499px) and (orientation:landscape)')
+    const orient = () => collapse(landscape.matches)
+    landscape.addEventListener('change', orient)
+    return () => landscape.removeEventListener('change', orient)
+  }, [])
+  function openSearch() {
+    if (!moreOpen) toolbarTrigger.current = document.activeElement as HTMLElement
+    closeTasks()
+    setSearchOpen(true)
+  }
   const toolbarTrigger = useRef<HTMLElement | null>(null)
   function closeTasks() {
     setMoreOpen(false)
+    setLayersOpen(false)
     showMedia(false)
     showInspector(false)
     showFonts(false)
@@ -160,10 +184,10 @@ export function Panel({
   }
   function openTask(task: EditTask | 'Captions' | 'Output') {
     ask(false)
+    setLayersOpen(false)
     showHelp(false)
     if (!searchOpen && !moreOpen)
-      toolbarTrigger.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      toolbarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     showMedia(false)
     showFonts(false)
     setSearchOpen(false)
@@ -178,10 +202,10 @@ export function Panel({
   }
   function openAdd(tool: AddTool) {
     ask(false)
+    setLayersOpen(false)
     showHelp(false)
     if (!searchOpen && !moreOpen)
-      toolbarTrigger.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      toolbarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setAddTool(tool)
     showInspector(false)
     showFonts(false)
@@ -197,7 +221,11 @@ export function Panel({
   const [past, history] = useState<Plan[]>([]),
     [future, ahead] = useState<Plan[]>([])
   const [tab, choose] = useState<(typeof tabs)[number]>('Layers')
-  const [selected, select] = useState('')
+  const [selected, select] = useState(() =>
+    initial.motionGraphics || (initial.clips.length === 1 && !!initial.clips[0].src)
+      ? (initial.clips.find((c) => !c.hidden && c.start === 0 && c.kind !== 'audio')?.id ?? '')
+      : '',
+  )
   const [openComposition, setOpenComposition] = useState<string>()
   const selectedScene = p.clips.find((clip) => clip.id === selected && clip.scene)
   const editingScene = p.clips.find((clip) => clip.scene && clip.scene === openComposition)
@@ -241,6 +269,7 @@ export function Panel({
     ask(false)
     showHelp(false)
     if (fontsOpen) return
+    setLayersOpen(false)
     fontTrigger.current = searchOpen
       ? toolbarTrigger.current
       : document.activeElement instanceof HTMLElement
@@ -280,8 +309,7 @@ export function Panel({
 
   useEffect(() => {
     if (selected && !p.clips.some((c) => c.id === selected)) select('')
-    if (openComposition && !p.clips.some((c) => c.scene === openComposition))
-      setOpenComposition(undefined)
+    if (openComposition && !p.clips.some((c) => c.scene === openComposition)) setOpenComposition(undefined)
   }, [selected, p, openComposition])
   const count = duration(p)
   const [frame, update] = useState(
@@ -394,12 +422,13 @@ export function Panel({
     to = settings.to ?? count
   const size = dimensions(p, scale)
   const png = format === 'png'
-  const [saveMessage, saveStatus] = useState(browserBuild ? 'On this device' : 'Local project')
+  const [saveMessage, saveStatus] = useState(
+    synced ? 'Synced' : browserBuild ? 'On this device' : 'Local project',
+  )
+  const [upload, showUpload] = useState('')
   const [persistedPlan, markPersisted] = useState(initial)
   const saved =
-    p !== persistedPlan && !['Invalid draft', 'Save failed'].includes(saveMessage)
-      ? 'Saving…'
-      : saveMessage
+    p !== persistedPlan && !['Invalid draft', 'Save failed'].includes(saveMessage) ? 'Saving…' : saveMessage
   const [lastSaved, setLastSaved] = useState<Date>()
   const [backingUp, setBackingUp] = useState(false)
   const [exact, setExact] = useState(false)
@@ -431,10 +460,20 @@ export function Panel({
     pending.current = pending.current
       .then(async () => {
         if (director && projectId) {
-          await saveDraft(projectId, valid)
+          const uploaded = await saveDraft(projectId, valid, {
+            progress: (file, total) =>
+              showUpload('Uploading file ' + file + ' of ' + total + ' · Keep Carlo open'),
+          }).finally(() => showUpload(''))
           markPersisted(plan)
           setLastSaved(new Date())
-          if (plan === latest.current) saveStatus(manual ? 'Plan downloaded' : 'Saved on device')
+          if (plan === latest.current) {
+            const failed = account && projectId !== 'sample' && !uploaded
+            saveStatus(
+              failed ? 'Sync failed' : manual ? 'Plan downloaded' : uploaded ? 'Synced' : 'Saved on device',
+            )
+            if (failed)
+              error('Saved on this device. Cloud sync failed. Go Home and refresh projects to retry.')
+          }
           return
         }
         const res = await fetch(endpoint + (manual ? 'save' : 'draft'), {
@@ -559,8 +598,7 @@ export function Panel({
       const options = preview
         ? {
             format: previewFormat,
-            scale:
-              Math.max(p.width, p.height) > 2200 ? 0.25 : Math.max(p.width, p.height) > 960 ? 0.5 : 1,
+            scale: Math.max(p.width, p.height) > 2200 ? 0.25 : Math.max(p.width, p.height) > 960 ? 0.5 : 1,
             quality: 'proof',
           }
         : { ...settings, from: png ? frame : from }
@@ -656,9 +694,7 @@ export function Panel({
           )
           ctl.signal.throwIfAborted()
           if (!png && !allPages)
-            await (
-              await import('./encode.ts')
-            ).inspectVideo(blob, variant, range(variant, options), exact)
+            await (await import('./encode.ts')).inspectVideo(blob, variant, range(variant, options), exact)
           ctl.signal.throwIfAborted()
           const href = URL.createObjectURL(blob)
           batchUrls.current.push(href)
@@ -746,8 +782,7 @@ export function Panel({
       void stop()
     }
   }, [])
-  const cueIndex =
-    tab === 'Captions' && focusCue && p.captions[focusCue.index] ? focusCue.index : undefined
+  const cueIndex = tab === 'Captions' && focusCue && p.captions[focusCue.index] ? focusCue.index : undefined
   function timelineAction(op: Operation, fromCanvas = false) {
     if (cueIndex === undefined || fromCanvas) {
       if (picked.some((c) => c.locked)) {
@@ -783,7 +818,7 @@ export function Panel({
       }
       if (e.key === 'Escape') {
         setMoreOpen(false)
-        if (moreOpen || searchOpen || helpOpen || assistant || mediaVisible || inspectorVisible)
+        if (moreOpen || searchOpen || helpOpen || assistant || mediaVisible || inspectorVisible || layersOpen)
           closeTasks()
         multiple(false)
         multi([])
@@ -799,6 +834,11 @@ export function Panel({
         return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
+        if (k === 'k') {
+          e.preventDefault()
+          openSearch()
+          return
+        }
         if (director && !e.shiftKey && ['c', 'v', 'd'].includes(k)) {
           if (
             k === 'c' &&
@@ -946,10 +986,7 @@ export function Panel({
     if (!layers.length) return
     if (command === 'copy') {
       const scenes = new Set(layers.flatMap((clip) => (clip.scene ? [clip.scene] : [])))
-      copyLayers([
-        ...layers,
-        ...p.clips.filter((clip) => clip.sceneParent && scenes.has(clip.sceneParent)),
-      ])
+      copyLayers([...layers, ...p.clips.filter((clip) => clip.sceneParent && scenes.has(clip.sceneParent))])
       return
     }
     if (command === 'lock' || command === 'unlock') return changeGroup(command)
@@ -1171,6 +1208,19 @@ export function Panel({
         ).values(),
       ]
     : []
+  async function share() {
+    setMoreOpen(false)
+    setSharing(true)
+    setShareMessage('Preparing portable project…')
+    try {
+      setShareMessage(await shareProject(p))
+    } catch (cause) {
+      error(String(cause))
+      setShareMessage('')
+    } finally {
+      setSharing(false)
+    }
+  }
   const featureGroups: [EditTask | 'Captions' | 'Output', string][] = [
     [
       'all',
@@ -1229,6 +1279,11 @@ export function Panel({
             name: name + (name === 'First frame' ? ' · captions' : ''),
             detail: String(task === 'Captions' || task === 'Output' ? task : taskNames[task]),
             run: () => {
+              if (name === 'Layers' || name === 'Layer stack') {
+                closeTasks()
+                setLayersOpen(true)
+                return
+              }
               openTask(task)
               requestAnimationFrame(() => {
                 const nodes = [
@@ -1271,6 +1326,7 @@ export function Panel({
                   detail: 'Page actions',
                   run: () => {
                     closeTasks()
+                    collapse(false)
                     const options = document.querySelector<HTMLDetailsElement>('.page-options')
                     if (options) {
                       options.open = true
@@ -1280,6 +1336,17 @@ export function Panel({
                 },
               ]
             : []),
+          {
+            name: 'Canvas background',
+            detail: 'Background color and colour',
+            run: () => {
+              closeTasks()
+              pick('')
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLInputElement>('.canvas-background input')?.focus(),
+              )
+            },
+          },
           {
             name: 'Fonts · browse and import fonts',
             detail: 'Catalog, Saved, Device, Style and Character set',
@@ -1328,6 +1395,7 @@ export function Panel({
         (searchOpen ? ' search-open' : '') +
         (assistant || helpOpen || moreOpen ? ' utility-open' : '') +
         (layersOpen ? ' layers-open' : '') +
+        (collapsed ? ' panel-collapsed' : '') +
         (mediaVisible ? '' : ' media-closed') +
         (inspectorVisible ? '' : ' inspector-closed')
       }
@@ -1337,6 +1405,7 @@ export function Panel({
         {home && (
           <button
             className="workspace-home-button"
+            title="Project Home"
             aria-label="Home"
             disabled={!!active || p !== persistedPlan}
             onClick={() => {
@@ -1344,6 +1413,7 @@ export function Panel({
               home(projectThumbnail(document.querySelector<HTMLCanvasElement>('.ar-picture canvas')))
             }}
           >
+            <img src={mark} alt="" />
             <House aria-hidden="true" />
             <span>Home</span>
           </button>
@@ -1377,6 +1447,7 @@ export function Panel({
             <Pencil />
           </button>
         )}
+        <span className="header-divider" />
         <IconButton label="Undo" click={undo} disabled={!past.length}>
           <Undo2 />
         </IconButton>
@@ -1384,7 +1455,7 @@ export function Panel({
           <Redo2 />
         </IconButton>
         <small className="draft-status" role="status" title={lastSaved?.toLocaleString()}>
-          <FolderCheck />
+          {saved === 'Synced' ? <CloudCheck /> : saved === 'Sync failed' ? <CloudOff /> : <FolderCheck />}
           <span>{saved}</span>
           {saved === 'Saved on device' && lastSaved && (
             <time>{lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
@@ -1392,43 +1463,39 @@ export function Panel({
         </small>
         <span className="ar-push" />
         <button
-          onClick={() => {
-            toolbarTrigger.current = document.activeElement as HTMLElement
-            closeTasks()
-            setSearchOpen(true)
-            setMoreOpen(false)
-          }}
+          onClick={openSearch}
+          title="Search tools (Ctrl or ⌘ + K)"
           aria-label="Search features"
+          aria-keyshortcuts="Control+K Meta+K"
         >
           <Search />
-          <span>Search</span>
+          <span>Find tools</span>
+          <kbd>{navigator.platform.includes('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
         {director && (
-          <button
-            className="share-project"
-            disabled={sharing}
-            onClick={async () => {
-              setMoreOpen(false)
-              setSharing(true)
-              setShareMessage('Preparing portable project…')
-              try {
-                setShareMessage(await shareProject(p))
-              } catch (cause) {
-                error(String(cause))
-                setShareMessage('')
-              } finally {
-                setSharing(false)
-              }
-            }}
-          >
+          <button className="share-project" disabled={sharing} onClick={share}>
             <Share2 />
             <span>{sharing ? 'Preparing…' : 'Share'}</span>
           </button>
         )}
-        <button className="ar-primary" disabled={!!active} onClick={() => void run()}>
-          <ArrowUpFromLine />
-          {png ? 'Export frame' : 'Export'}
-        </button>
+        <div className="export-actions">
+          <button
+            className="ar-primary"
+            disabled={!!active}
+            onClick={() => void run()}
+            aria-label={png ? 'Export frame' : 'Export'}
+          >
+            <ArrowUpFromLine /> Export{png && <span> frame</span>}
+          </button>
+          <button
+            aria-label="Export settings"
+            title="Export settings"
+            disabled={!!active}
+            onClick={() => openTask('Output')}
+          >
+            <ChevronDown />
+          </button>
+        </div>
         <button
           aria-label="More"
           aria-expanded={moreOpen}
@@ -1443,6 +1510,11 @@ export function Panel({
           <span>More</span>
         </button>
       </header>
+      {upload && (
+        <div className="workspace-message" role="status">
+          {upload}
+        </div>
+      )}
       {(shareMessage || issue) && (
         <div className="workspace-message" role={issue ? 'alert' : 'status'}>
           <span>{issue || shareMessage}</span>
@@ -1468,10 +1540,26 @@ export function Panel({
             }}
           >
             <div className="task-heading">
-              <h2>More</h2>
+              <h2>Project menu</h2>
               <button aria-label="Close More" onClick={() => setMoreOpen(false)}>
                 <X />
               </button>
+            </div>
+            <div className="menu-summary">
+              <strong>{p.name}</strong>
+              <small>
+                {p.width} × {p.height} · {saved}
+              </small>
+            </div>
+            <div className="menu-actions">
+              <button onClick={openSearch}>
+                <Search /> Find tools
+              </button>
+              {director && (
+                <button disabled={sharing} onClick={share}>
+                  <Share2 /> Share
+                </button>
+              )}
             </div>
             <h3>Project</h3>
             <div className="workspace-command-grid">
@@ -1517,8 +1605,14 @@ export function Panel({
                   Backup
                 </button>
               )}
-              <button onClick={() => openTask('Output')}>Output</button>
-              {director && <button onClick={() => openTask('brand')}>Brand kit</button>}
+              <button onClick={() => openTask('Output')}>
+                <ArrowUpFromLine /> Export settings
+              </button>
+              {director && (
+                <button onClick={() => openTask('brand')}>
+                  <Palette /> Brand kit
+                </button>
+              )}
             </div>
             <h3>Tools and account</h3>
             <div className="workspace-command-grid">
@@ -1526,7 +1620,9 @@ export function Panel({
                 <PanelLeft />
                 Media
               </button>
-              <button onClick={() => openAdd('Transitions')}>Transitions</button>
+              <button onClick={() => openAdd('Transitions')}>
+                <Blend /> Transitions
+              </button>
               <button onClick={() => openTask('all')}>
                 <SlidersHorizontal />
                 Edit
@@ -1541,7 +1637,7 @@ export function Panel({
                   }}
                 >
                   <Sparkles />
-                  Carlo
+                  Carlo assistant
                 </button>
               )}
               <button
@@ -1563,7 +1659,7 @@ export function Panel({
             </div>
           </section>
         )}
-        <WorkspaceRail current={mediaVisible ? addTool : undefined} choose={openAdd} />
+        <WorkspaceRail design={!!p.design} current={mediaVisible ? addTool : undefined} choose={openAdd} />
         {searchOpen && <FeatureSearch close={closeTasks} features={featureCommands} />}
         {fontsOpen && (
           <FontLibrary
@@ -1638,10 +1734,7 @@ export function Panel({
                     Ungroup
                   </button>
                 ) : (
-                  <button
-                    disabled={picked.some((clip) => clip.locked)}
-                    onClick={() => changeGroup('group')}
-                  >
+                  <button disabled={picked.some((clip) => clip.locked)} onClick={() => changeGroup('group')}>
                     Group
                   </button>
                 )}
@@ -1664,6 +1757,7 @@ export function Panel({
           zoom={zoom}
           surfaceKey={[
             mediaVisible,
+            layersOpen,
             inspectorVisible,
             fontsOpen,
             searchOpen,
@@ -1780,8 +1874,11 @@ export function Panel({
           }}
         />
         <aside ref={inspector} data-task={tab === 'Layers' ? editTask : tab}>
-          <TaskHeading title={tab === 'Layers' ? taskNames[editTask] : tab} close={closeTasks} />
-          <nav hidden={tab === 'Layers' && editTask !== 'all'}>
+          <TaskHeading
+            title={tab === 'Layers' ? taskNames[editTask] : tab === 'Output' ? 'Export' : tab}
+            close={closeTasks}
+          />
+          <nav hidden={tab !== 'Layers' || editTask !== 'all'}>
             <button className="lib-toggle" onClick={openMediaPanel} aria-label="Media library">
               <PanelLeft />
               Media
@@ -1898,9 +1995,7 @@ export function Panel({
                     </small>
                   )}
                   {director && !png && <Switch label="Encode every frame" on={exact} set={setExact} />}
-                  {scale > 1 && (
-                    <small className="ar-warn">Upscaling cannot recover missing detail.</small>
-                  )}
+                  {scale > 1 && <small className="ar-warn">Upscaling cannot recover missing detail.</small>}
                   {!png && (
                     <Select
                       label="Quality"
@@ -1935,10 +2030,7 @@ export function Panel({
                         </label>
                       ))}
                     </div>
-                    <button
-                      disabled={!!active || !batchSizesSelected.length}
-                      onClick={() => void runBatch()}
-                    >
+                    <button disabled={!!active || !batchSizesSelected.length} onClick={() => void runBatch()}>
                       Export selected sizes
                     </button>
                     {batchResults.map((item) => (
@@ -2003,11 +2095,7 @@ export function Panel({
                         <Volume2 />
                         Audio
                       </h3>
-                      <Switch
-                        label="Include source audio"
-                        on={audio}
-                        set={(audio) => setting({ audio })}
-                      />
+                      <Switch label="Include source audio" on={audio} set={(audio) => setting({ audio })} />
                       {audio && (
                         <>
                           <label className="ar-slider">
@@ -2089,6 +2177,7 @@ export function Panel({
                     <button
                       onClick={() => {
                         closeTasks()
+                        collapse(false)
                         setLayersOpen(true)
                       }}
                     >
@@ -2097,12 +2186,7 @@ export function Panel({
                   </section>
                 )}
                 {director && (
-                  <ProjectTools
-                    {...props}
-                    only={editTask}
-                    selected={selected}
-                    select={(id) => pick(id)}
-                  />
+                  <ProjectTools {...props} only={editTask} selected={selected} select={(id) => pick(id)} />
                 )}
               </>
             ) : (
@@ -2116,6 +2200,13 @@ export function Panel({
               />
             )}
           </div>
+          {tab === 'Output' && !active && !output && (
+            <div className="export-footer">
+              <button className="ar-primary" onClick={() => void run()}>
+                <ArrowUpFromLine /> Export {format.toUpperCase()}
+              </button>
+            </div>
+          )}
           {director && projectId && <BackupNotice plan={p} projectId={projectId} error={error} />}
           {active ? (
             <div className="ar-status" aria-live="polite">
@@ -2129,9 +2220,7 @@ export function Panel({
               <progress
                 max={1}
                 value={
-                  progress && ['rendering', 'mixing'].includes(progress.phase)
-                    ? progress.fraction
-                    : undefined
+                  progress && ['rendering', 'mixing'].includes(progress.phase) ? progress.fraction : undefined
                 }
               />
               {progress && (
@@ -2161,7 +2250,10 @@ export function Panel({
               </a>
             </div>
           ) : (
-            <div className="ar-summary">
+            <div
+              className="ar-summary"
+              hidden={tab === 'Captions' || (tab === 'Layers' && editTask !== 'all')}
+            >
               {tab === 'Layers' ? (
                 <>
                   <button
@@ -2205,12 +2297,54 @@ export function Panel({
             </div>
           )}
         </aside>
+        {layersOpen && (
+          <DesignRail
+            close={() => setLayersOpen(false)}
+            picked={picked}
+            group={changeGroup}
+            multiMode={multiMode}
+            multiple={(v) => {
+              multiple(v)
+              if (!v) multi([])
+            }}
+            plan={p}
+            edit={edit}
+            selected={selected}
+            select={(id, add) => pick(id, add)}
+            frame={frame}
+            action={perform}
+            seek={go}
+          />
+        )}
         <div className="workspace-bottom">
           <div className="workspace-bottom-nav">
             <button
+              className="collapse-bottom"
+              title={
+                collapsed
+                  ? 'Show ' + (p.design ? 'pages' : 'timeline')
+                  : 'Hide ' + (p.design ? 'pages' : 'timeline')
+              }
+              aria-label={
+                collapsed
+                  ? 'Show ' + (p.design ? 'pages' : 'timeline')
+                  : 'Hide ' + (p.design ? 'pages' : 'timeline')
+              }
+              aria-expanded={!collapsed}
+              onClick={() => {
+                setLayersOpen(false)
+                collapse(!collapsed)
+              }}
+            >
+              {collapsed ? <PanelBottomOpen /> : <PanelBottomClose />}
+            </button>
+            <button
               aria-pressed={layersOpen}
               onClick={() => {
-                if (!layersOpen) closeTasks()
+                if (!layersOpen) {
+                  closeTasks()
+                  collapse(false)
+                }
                 setLayersOpen(!layersOpen)
               }}
             >
@@ -2219,8 +2353,14 @@ export function Panel({
             <button onClick={() => openTask('Captions')}>
               <CC /> Captions
             </button>
-            <button onClick={() => openTask('keyframes')}>Animate</button>
-            {!p.design && <button onClick={() => openTask('beats')}>Beat markers</button>}
+            <button onClick={() => openTask('keyframes')}>
+              <Diamond /> Animate
+            </button>
+            {!p.design && (
+              <button onClick={() => openTask('beats')}>
+                <AudioLines /> Beats
+              </button>
+            )}
             {director && (
               <button
                 onClick={() => {
@@ -2231,24 +2371,9 @@ export function Panel({
                   closeTasks()
                 }}
               >
+                {p.design ? <Film /> : <Image />}
                 {p.design ? 'Timeline mode' : 'Design mode'}
               </button>
-            )}
-            {director && selected && !picked.some((clip) => clip.id === 'Blank canvas') && (
-              <>
-                <button
-                  disabled={picked.some((clip) => clip.locked)}
-                  onClick={() => canvasAction('duplicate')}
-                >
-                  Duplicate
-                </button>
-                <button
-                  disabled={picked.some((clip) => clip.locked)}
-                  onClick={() => canvasAction('delete')}
-                >
-                  Delete
-                </button>
-              </>
             )}
             <span className="ar-push" />
             <div className="canvas-view-controls" role="group" aria-label="Canvas view">
@@ -2300,26 +2425,6 @@ export function Panel({
               }}
             />
           )}
-          {layersOpen && (
-            <DesignRail
-              picked={picked}
-              group={changeGroup}
-              multiMode={multiMode}
-              multiple={(v) => {
-                multiple(v)
-                if (!v) multi([])
-              }}
-              plan={p}
-              edit={edit}
-              selected={selected}
-              select={(id, add) => pick(id, add)}
-              frame={frame}
-              action={perform}
-              undo={past.length ? undo : undefined}
-              redo={future.length ? redo : undefined}
-              seek={go}
-            />
-          )}
           {!p.design && (
             <Tracks
               plan={p}
@@ -2344,8 +2449,6 @@ export function Panel({
               peaks={movie?.peaks}
               from={png ? frame : from}
               to={png ? frame + 1 : to}
-              undo={past.length ? undo : undefined}
-              redo={future.length ? redo : undefined}
               action={timelineAction}
               extractAudio={browserBuild ? extractSelectedAudio : undefined}
               extracting={extracting}
@@ -2394,6 +2497,7 @@ export function Panel({
               ['Delete selected clip', 'Delete'],
               ['Step one frame', '←   →'],
               ['Step ten frames', 'Shift + ←   →'],
+              ['Find tools', 'Ctrl + K'],
               ['Undo / redo', 'Ctrl + Z / Y'],
               ...(p.design
                 ? [

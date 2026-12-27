@@ -35,7 +35,15 @@ export async function revisions(id: string) {
 }
 // Keep the previous changed draft as a recovery point, at most once per minute.
 // Plans share the existing media blobs. Save the checkpoint and draft atomically.
-export async function saveDraft(id: string, plan: Plan) {
+// Opening an existing cloud version only updates its local cache. It must not
+// change its edit time or publish an upload-in-progress record on other devices.
+type FileProgress = (file: number, total: number) => void
+export async function saveDraft(
+  id: string,
+  plan: Plan,
+  options?: { cloudTime?: number; progress?: FileProgress },
+) {
+  const cached = !!options && 'cloudTime' in options
   const db = await database()
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('files', 'readwrite')
@@ -51,15 +59,17 @@ export async function saveDraft(id: string, plan: Plan) {
       const changed = JSON.stringify(old) !== JSON.stringify(plan)
       if (old && changed && (!list.length || time - list[0].time >= 60000))
         files.put([{ time, plan: old }, ...list.slice(0, 7)], 'history/' + id)
-      if (changed || !previous.result) files.put({ ...details.result, updatedAt: time }, 'details/' + id)
+      if (changed || !previous.result || cached)
+        files.put({ ...details.result, updatedAt: options?.cloudTime ?? time }, 'details/' + id)
       files.put(plan, key)
     }
     tx.onabort = () => reject(tx.error ?? Error('Project save interrupted'))
     tx.oncomplete = () => resolve()
   })
-  if (id !== 'sample' && cloudSession) {
+  if (!cached && id !== 'sample' && cloudSession) {
     try {
-      await syncCloudDraft(id, plan)
+      await syncCloudDraft(id, plan, options?.progress)
+      return true
     } catch (error) {
       window.dispatchEvent(
         new CustomEvent('arlo-cloud-error', {
@@ -68,6 +78,7 @@ export async function saveDraft(id: string, plan: Plan) {
       )
     }
   }
+  return cached
 }
 export async function saveDraftThumbnail(id: string, thumbnail: string) {
   const db = await database()
@@ -160,8 +171,7 @@ export async function ingest(
       const m = document.createElement(kind)
       await new Promise<void>((ok, fail) => {
         m.onloadedmetadata = () => ok()
-        m.onerror = () =>
-          fail(Error('Cannot decode ' + file.name + ' in this browser. Try H.264 or WAV.'))
+        m.onerror = () => fail(Error('Cannot decode ' + file.name + ' in this browser. Try H.264 or WAV.'))
         m.preload = 'metadata'
         m.src = url
       })
@@ -187,8 +197,7 @@ export async function hasAsset(src: string) {
 function assetPaths(plan: Plan) {
   return [
     ...plan.clips.flatMap((clip) => [clip.src, clip.fontFile]),
-    ...(plan.pages?.flatMap((page) => page.canvas.clips.flatMap((clip) => [clip.src, clip.fontFile])) ??
-      []),
+    ...(plan.pages?.flatMap((page) => page.canvas.clips.flatMap((clip) => [clip.src, clip.fontFile])) ?? []),
     ...(plan.brand?.logos.map((logo) => logo.src) ?? []),
     ...(plan.brand?.fonts.map((font) => font.fontFile) ?? []),
   ].filter((src): src is string => !!src && !fixtures.has(src))
@@ -380,8 +389,7 @@ export async function savedFonts() {
       cursor.continue()
     }
     tx.onabort = () => reject(tx.error ?? Error('Could not open the font library.'))
-    tx.oncomplete = () =>
-      resolve([...fonts.values()].sort((a, b) => a.fontLabel.localeCompare(b.fontLabel)))
+    tx.oncomplete = () => resolve([...fonts.values()].sort((a, b) => a.fontLabel.localeCompare(b.fontLabel)))
   })
 }
 export function cachedCatalogFont(url: string) {
@@ -448,8 +456,9 @@ async function cloudResponse(response: Response) {
     /* Keep the service error generic when the response is not JSON. */
   }
   if (!response.ok) {
-    const message = [data.msg, data.message, data.error_description, data.error]
-      .find((value) => typeof value === 'string') as string | undefined
+    const message = [data.msg, data.message, data.error_description, data.error].find(
+      (value) => typeof value === 'string',
+    ) as string | undefined
     throw Error(message || 'Carlo could not reach cloud storage. Try again.')
   }
   return data
@@ -591,17 +600,19 @@ export async function cloudProjects() {
     plan: Plan & { _carloSyncing?: boolean }
     updated_at: string
   }>
-  const deleted = new Set(rows.filter(row => row.deleted_at).map(row => row.id))
-  const drafts: Draft[] = rows.filter(row => !row.deleted_at).map((row) => {
-    const { _carloSyncing, ...plan } = row.plan
-    return {
-      id: row.id,
-      plan: parsePlan(plan),
-      updatedAt: new Date(row.updated_at).getTime(),
-      cloud: true,
-      syncing: _carloSyncing === true,
-    }
-  })
+  const deleted = new Set(rows.filter((row) => row.deleted_at).map((row) => row.id))
+  const drafts: Draft[] = rows
+    .filter((row) => !row.deleted_at)
+    .map((row) => {
+      const { _carloSyncing, ...plan } = row.plan
+      return {
+        id: row.id,
+        plan: parsePlan(plan),
+        updatedAt: new Date(row.updated_at).getTime(),
+        cloud: true,
+        syncing: _carloSyncing === true,
+      }
+    })
   return { drafts, deleted }
 }
 
@@ -613,8 +624,13 @@ export async function deleteProject(draft: Draft, signedIn: boolean) {
     const { response } = await cloudRequest('/rest/v1/carlo_projects?on_conflict=id', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ id, owner_id: session.user.id, name: draft.plan.name,
-        plan: draft.plan, deleted_at: new Date().toISOString() }),
+      body: JSON.stringify({
+        id,
+        owner_id: session.user.id,
+        name: draft.plan.name,
+        plan: draft.plan,
+        deleted_at: new Date().toISOString(),
+      }),
     })
     await cloudResponse(response)
   }
@@ -661,15 +677,18 @@ export async function prepareCloudDraft(id: string, plan: Plan) {
   if (id !== 'sample') await writeCloudDraft(id, plan, true)
 }
 
-async function performCloudDraftSync(id: string, plan: Plan) {
+async function performCloudDraftSync(id: string, plan: Plan, progress?: FileProgress) {
   if (!cloudSession || id === 'sample') return
   const session = await activeCloudSession()
   if (!session) throw Error('Sign in again to sync this project.')
   const current = parsePlan(syncPages(plan))
-  // Publish the draft record first so another signed-in device can see that
-  // this project exists while its media is still uploading.
-  await writeCloudDraft(id, current, true)
-  for (const src of new Set(assetPaths(current))) {
+  // A text edit or a move can be published in one write. Reserve the waiting
+  // state for drafts with actual files to upload.
+  const paths = new Set(assetPaths(current))
+  let started = false
+  let fileNumber = 0
+  for (const src of paths) {
+    fileNumber++
     const key = session.user.id + '/' + id + '/' + src
     if (uploadedAssets.has(key)) continue
     if (await store<boolean>('cloud-uploaded/' + key)) {
@@ -678,18 +697,20 @@ async function performCloudDraftSync(id: string, plan: Plan) {
     }
     const file = await store<Blob>('asset/' + src)
     if (!file) throw Error('A project file is missing from this browser. Restore a backup before syncing.')
+    if (!started) {
+      await writeCloudDraft(id, current, true)
+      started = true
+    }
+    progress?.(fileNumber, paths.size)
     const path = cloudObjectPath(session.user.id, id, src)
-    const { response } = await cloudRequest(
-      '/storage/v1/object/' + cloudBucket + '/' + path,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'x-upsert': 'true',
-        },
-        body: file,
+    const { response } = await cloudRequest('/storage/v1/object/' + cloudBucket + '/' + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'x-upsert': 'true',
       },
-    )
+      body: file,
+    })
     await cloudResponse(response)
     uploadedAssets.add(key)
     await store('cloud-uploaded/' + key, true)
@@ -697,30 +718,35 @@ async function performCloudDraftSync(id: string, plan: Plan) {
   await writeCloudDraft(id, current, false)
 }
 
-export async function hydrateCloudDraft(draft: Draft) {
+export async function hydrateCloudDraft(draft: Draft, progress?: FileProgress) {
+  if (draft.syncing) throw Error('Media is still uploading. Keep Carlo open on the original device.')
   const session = await activeCloudSession()
   if (!session) throw Error('Sign in again to open cloud projects.')
   const current = parsePlan(draft.plan)
-  for (const src of new Set(assetPaths(current))) {
+  const paths = new Set(assetPaths(current))
+  let count = 0
+  for (const src of paths) {
+    progress?.(++count, paths.size)
     if (await store<Blob>('asset/' + src)) continue
     const path = cloudObjectPath(session.user.id, draft.id, src)
-    const { response } = await cloudRequest(
-      '/storage/v1/object/authenticated/' + cloudBucket + '/' + path,
-      { cache: 'no-store' },
-    )
+    const { response } = await cloudRequest('/storage/v1/object/authenticated/' + cloudBucket + '/' + path, {
+      cache: 'no-store',
+    })
     if (!response.ok) await cloudResponse(response)
     const file = await response.blob()
     await store('asset/' + src, file)
-    uploadedAssets.add(session.user.id + '/' + draft.id + '/' + src)
+    const key = session.user.id + '/' + draft.id + '/' + src
+    uploadedAssets.add(key)
+    await store('cloud-uploaded/' + key, true)
   }
-  await saveDraft(draft.id, current)
+  await saveDraft(draft.id, current, { cloudTime: draft.updatedAt })
 }
 
 const pendingCloudSync = new Map<string, Promise<void>>()
-export async function syncCloudDraft(id: string, plan: Plan) {
+export async function syncCloudDraft(id: string, plan: Plan, progress?: FileProgress) {
   if (id === 'sample' || !cloudSession) return
   const previous = pendingCloudSync.get(id) ?? Promise.resolve()
-  const next = previous.catch(() => {}).then(() => performCloudDraftSync(id, plan))
+  const next = previous.catch(() => {}).then(() => performCloudDraftSync(id, plan, progress))
   pendingCloudSync.set(id, next)
   try {
     await next

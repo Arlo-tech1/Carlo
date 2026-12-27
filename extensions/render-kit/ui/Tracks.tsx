@@ -22,8 +22,6 @@ import {
   Scissors,
   Trash2,
   Copy,
-  Undo2,
-  Redo2,
   SkipForward,
   SkipBack,
   Blend,
@@ -74,8 +72,6 @@ type Props = {
   action: (op: Operation) => void
   extractAudio?: (clip: Clip) => Promise<void>
   extracting?: string
-  undo?: () => void
-  redo?: () => void
   insert: (c: Clip, n: number) => void
 }
 type Gesture = {
@@ -118,8 +114,6 @@ export function Tracks({
   action,
   extractAudio,
   extracting,
-  undo,
-  redo,
   insert,
 }: Props) {
   const count = duration(p),
@@ -254,24 +248,14 @@ export function Tracks({
     scale(clamp(n, 1, maxZoom))
     setTarget(frame)
   }
-  function begin(
-    e: PointerEvent<HTMLDivElement>,
-    id: string,
-    start: number,
-    end: number,
-    index?: number,
-  ) {
+  function begin(e: PointerEvent<HTMLDivElement>, id: string, start: number, end: number, index?: number) {
     if (e.button !== 0 || drag.current || pinch.current) return
     e.stopPropagation()
     const edge = ((e.target as HTMLElement).dataset.edge || '') as Edge
     const add = e.shiftKey || e.metaKey || e.ctrlKey || multiMode
     const preserve = picked.length > 1 && picked.some((c) => c.id === id) && !add
     const members =
-      index !== undefined
-        ? []
-        : preserve
-          ? picked
-          : selectedSet(p, id, add ? picked.map((c) => c.id) : [])
+      index !== undefined ? [] : preserve ? picked : selectedSet(p, id, add ? picked.map((c) => c.id) : [])
     drag.current = {
       members,
       id,
@@ -364,9 +348,7 @@ export function Tracks({
         go(g.edge === 'out' ? next.cue.end - 1 : next.cue.start)
       }
     } catch {
-      error(
-        'This edit would leave captions outside the timeline. Shorten or move the last caption first.',
-      )
+      error('This edit would leave captions outside the timeline. Shorten or move the last caption first.')
     }
   }
   function cancel() {
@@ -554,13 +536,6 @@ export function Tracks({
         }}
       />
       <div className="timeline-tools">
-        <IconButton label="Undo" disabled={!undo} click={() => undo?.()}>
-          <Undo2 />
-        </IconButton>
-        <IconButton label="Redo" disabled={!redo} click={() => redo?.()}>
-          <Redo2 />
-        </IconButton>
-        <i />
         <button
           title="Split at playhead (S)"
           aria-label={activeCue ? 'Split selected caption' : 'Split clip'}
@@ -873,9 +848,7 @@ export function Tracks({
             })}
             <div className="time-overlay">
               {from > 0 && <div className="range-shade" style={{ left: 0, width: percent(from) }} />}
-              {to < count && (
-                <div className="range-shade" style={{ right: 0, width: percent(count - to) }} />
-              )}
+              {to < count && <div className="range-shade" style={{ right: 0, width: percent(count - to) }} />}
               {guide !== undefined && <div className="snap-line" style={{ left: percent(guide) }} />}
               <div className="needle" style={{ left: percent(frame) }} />
             </div>

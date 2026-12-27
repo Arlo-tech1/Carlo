@@ -1,25 +1,25 @@
-/* White workspace, teal controls. Project pixels and source media are untouched. */
+/* Carlo interface palette. Project pixels and source media are untouched. */
 html,
 body {
   background: #ffffff !important;
-  color: #243a39;
+  color: #171a25;
 }
 .arlo {
-  --bg: #eef3f2;
-  --workspace: #f4f7f6;
+  --bg: #f5f6fa;
+  --workspace: #f5f6fa;
   --panel: #ffffff;
-  --field: #f0f4f3;
-  --hover: #e1eeeb;
-  --line: #d9e3e0;
-  --white: #203432;
-  --muted: #5a706c;
-  --dim: #738580;
-  --accent: #0f8275;
-  --violet: #0b7469;
+  --field: #f5f6fa;
+  --hover: #dfe2ec;
+  --line: #dfe2ec;
+  --white: #171a25;
+  --muted: #5e6579;
+  --dim: #5e6579;
+  --accent: #3346ed;
+  --violet: #3346ed;
   color-scheme: light;
 }
 .arlo * {
-  scrollbar-color: #b9cbc5 transparent;
+  scrollbar-color: #b5bbce transparent;
 }
 .arlo header,
 .editor header,
@@ -33,21 +33,21 @@ body {
 .arlo .ar-icon,
 .arlo h3 svg,
 .draft-status svg {
-  color: #536d67;
+  color: #5e6579;
 }
 .arlo .ar-icon:hover,
 .arlo .ar-active {
-  color: #0b7469;
-  background: #e1eeeb;
+  color: #3346ed;
+  background: #dfe2ec;
 }
 .arlo .ar-primary,
 .editor header .ar-primary {
   color: #ffffff;
-  background: #0f8275;
+  background: #3346ed;
 }
 .arlo .ar-primary:hover,
 .editor header .ar-primary:hover {
-  background: #0a6a60;
+  background: #2537c7;
 }
 .editor header .save-plan,
 .ar-summary,
@@ -55,15 +55,15 @@ body {
 .library .tool-grid button,
 .design-item,
 .bin-heading small {
-  background: #f0f4f3;
-  color: #28443f;
+  background: #f5f6fa;
+  color: #303747;
 }
 .editor .project-name:hover {
-  background: #e6efec;
+  background: #eaecf3;
 }
 .ar-screen,
 .editor .ar-screen {
-  background: #edf2f0;
+  background: #eaecf3;
 }
 .arlo .ar-transport button[aria-label='Play'],
 .arlo .ar-transport button[aria-label='Pause'],
@@ -75,7 +75,7 @@ body {
 .asset-label,
 .asset:hover .asset-label,
 .asset.picked .asset-label {
-  color: #203f38;
+  color: #171a25;
 }
 .arlo .ar-warn {
   color: #946016;
@@ -89,92 +89,92 @@ body {
 .arlo .design-button,
 .arlo .select-tools button.ar-active,
 .arlo .chip-set button[aria-pressed='true'] {
-  background: #e0f1eb;
-  color: #096b5e;
-  border-color: #bfddd3;
+  background: #edf0ff;
+  color: #2537c7;
+  border-color: #d9dfff;
 }
 .arlo .import-main:hover,
 .arlo .design-button[aria-pressed='true'] {
-  background: #cde8de;
+  background: #d9dfff;
 }
 .ar-cue.current {
-  background: #eff9f5;
-  border-color: #79b9a6;
+  background: #f5f6fa;
+  border-color: #5e6579;
 }
 .ar-switch button {
-  background: #b5c7bf;
+  background: #b5bbce;
 }
 .ar-switch button[aria-checked='true'] {
-  background: #0f8275;
+  background: #3346ed;
 }
 .ar-switch button span {
   background: #ffffff;
 }
 .boot {
-  color: #176c5b;
+  color: #3346ed;
 }
 .recording {
-  background: #183b314d;
+  background: #171a254d;
 }
 .arlo.project-dialog::backdrop,
 .shortcuts::backdrop {
-  background: #183b3159;
+  background: #171a2559;
 }
 .editor .draft-status,
 .editor .ar-transport .ar-code span,
 .editor .canvas-tip {
-  color: #647c73;
+  color: #5e6579;
 }
 .key-chart,
 .speed-chart {
-  background: #f0f5f2;
-  color: #0f8275;
+  background: #f5f6fa;
+  color: #3346ed;
 }
 .move-title [data-mode],
 .move-title > svg {
-  background: #d4f3e9;
-  color: #075f52;
+  background: #e6eaff;
+  color: #2537c7;
 }
 .editor .alpha .ar-picture,
 .editor.alpha .ar-picture,
 .cutout-preview {
-  background: repeating-conic-gradient(#e7eeea 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
+  background: repeating-conic-gradient(#eaecf3 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
 }
 .arlo .design-item.active {
-  background: #ddf0e7;
+  background: #e6eaff;
 }
 .arlo .timeline-tools button,
 .arlo .ar-heads,
 .time-ruler {
-  color: #49675d;
+  color: #49516a;
 }
 .edit-timeline {
-  --play: #076f60;
+  --play: #2537c7;
 }
 .time-scroll,
 .time-tracks,
 .edit-lanes {
-  background: #f5f8f6;
+  background: #f5f6fa;
 }
 .time-ruler {
   background-color: #ffffff;
 }
 .edit-block {
-  border-color: #c4d5cf;
-  box-shadow: 0 0 0 1px #dce6e1;
+  border-color: #d7dae5;
+  box-shadow: 0 0 0 1px #dfe2ec;
 }
 .edit-block.text {
-  background: #daeee4;
-  color: #165d44;
-  border-color: #a0c8b5;
+  background: #e6eaff;
+  color: #2537c7;
+  border-color: #a3aef9;
 }
 .edit-block.audio {
-  background: #d7f1e9;
-  color: #146454;
-  border-color: #a1d3c2;
+  background: #e6eaff;
+  color: #2537c7;
+  border-color: #a3aef9;
 }
 .edit-block.audio .wave {
-  color: #137f67;
+  color: #3346ed;
 }
 .edit-block.caption,
 .edit-block.cue {
@@ -184,8 +184,8 @@ body {
 }
 .timeline-tools button[aria-pressed='true'],
 .arlo .snap-on {
-  background: #def0e7;
-  color: #0d705b;
+  background: #e6eaff;
+  color: #3346ed;
 }
 .edit-block .strip + span,
 .edit-block.video span {
@@ -193,21 +193,21 @@ body {
 }
 .library .tool-grid button:hover,
 .tool-grid button[aria-pressed='true'] {
-  background: #e0eee8;
-  color: #155c4b;
+  background: #e6eaff;
+  color: #2537c7;
 }
 .library .effect {
-  background-color: #408575;
+  background-color: #5e6579;
 }
 .library .effect:before {
   background: #e7bc86;
 }
 .editor .canvas-actions {
   background: #ffffff;
-  border-color: #bed6cc;
+  border-color: #b5bbce;
 }
 .editor .canvas-actions button {
-  color: #17644f;
+  color: #3346ed;
 }
 .original-label {
   color: #ffffff;
@@ -216,14 +216,14 @@ body {
 .arlo .asset-art em,
 .arlo .asset .asset-add {
   color: #ffffff;
-  background: #16352bd9;
+  background: #171a25d9;
 }
 .asset-art.audio {
-  background: #d6efe5;
-  color: #117c63;
+  background: #e6eaff;
+  color: #3346ed;
 }
 .arlo .project-list button {
-  border: 1px solid #dce7e1;
+  border: 1px solid #dfe2ec;
 }
 @media (max-width: 435px) {
   .editor header {
@@ -240,78 +240,78 @@ body {
 .arlo .carlo,
 .carlo-transcript {
   background: #fff;
-  color: #254438;
-  border-color: #d0dfd6;
+  color: #171a25;
+  border-color: #d7dae5;
 }
 .editor .quick-title,
 .arlo .carlo-examples button,
 .carlo-head > span:first-child,
 .editor .lane .close-gap {
-  background: #e5f2eb;
-  color: #176a4f;
-  border-color: #c5ded0;
+  background: #edf0ff;
+  color: #3346ed;
+  border-color: #d9dfff;
 }
 .editor .lane .close-gap:hover,
 .arlo .carlo-examples button:hover {
-  background: #cde5d8;
+  background: #d9dfff;
 }
 .arlo .ask-carlo,
 .carlo-head strong,
 .carlo-list strong,
 .carlo .carlo-quote {
-  color: #096c53;
+  color: #2537c7;
 }
 .arlo .carlo :is(textarea, select) {
-  background: #f7faf8;
-  color: #243b2f;
-  border-color: #c9dacf;
+  background: #f5f6fa;
+  color: #171a25;
+  border-color: #d7dae5;
 }
 .carlo-fields label,
 .carlo-list span span,
 .carlo-head > div,
 .carlo-actions,
 .carlo p {
-  color: #526f5d;
+  color: #5e6579;
 }
 .carlo-list label {
-  background: #f0f6f2;
+  background: #f5f6fa;
 }
 .carlo-transcript p {
-  color: #243e30;
+  color: #171a25;
 }
 .carlo p.carlo-error {
   color: #ad382d;
 }
 .carlo input[type='checkbox'] {
-  accent-color: #0f8275;
+  accent-color: #3346ed;
 }
 .arlo .carlo::backdrop {
-  background: #14352459;
+  background: #171a2559;
 }
 .control-line label,
 .shortcuts,
 .time-label,
 .ruler span {
-  color: #486456;
+  color: #49516a;
 }
 .ar-timeline {
-  --play: #0f766e;
+  --play: #3346ed;
 }
 .lane {
-  background: #f1f6f3;
+  background: #f5f6fa;
 }
 .timeline-tools i {
-  background: #cedbd4;
+  background: #d7dae5;
 }
 .ar-timeline .timeline-tools button[aria-pressed='true']:hover {
-  background: #cfe9dd;
+  background: #d9dfff;
 }
 .editor input[type='range']::-webkit-slider-thumb {
-  background: #0f8275;
+  background: #3346ed;
 }
 .control-line input[type='range'],
 .timeline-tools input[type='range'] {
-  background: linear-gradient(to right, var(--accent) 0 var(--pct, 0%), #cbdcd2 var(--pct, 0%) 100%);
+  background: linear-gradient(to right, var(--accent) 0 var(--pct, 0%), #d7dae5 var(--pct, 0%) 100%);
 }
 .cue-block {
   background: #fff1d6;
@@ -328,45 +328,45 @@ body {
 }
 .edit-block.text .clip-name,
 .edit-block.audio .clip-name {
-  color: #185443;
+  color: #2537c7;
 }
 .library .effect {
-  background: linear-gradient(125deg, #e7bc86 48%, #408575 49%);
+  background: linear-gradient(125deg, #e7bc86 48%, #5e6579 49%);
 }
 .move-title {
-  border-color: #b6e6d4;
+  border-color: #d9dfff;
 }
 
 .editor header .project-chooser,
 .editor .panel-toggle {
-  background: #edf5f0;
-  color: #365e4a;
-  border-color: #c9dcd0;
+  background: #f5f6fa;
+  color: #49516a;
+  border-color: #d7dae5;
 }
 .editor header .project-chooser:hover {
-  background: #dcece2;
+  background: #e6eaff;
 }
 .editor .panel-toggle[aria-pressed='false'] {
-  color: #647c6b;
+  color: #5e6579;
 }
 .editor nav button[aria-pressed='true']:after {
-  background: #0f8275;
+  background: #3346ed;
 }
 .editor nav button:hover,
 .editor .lib-tools button:hover {
-  color: #075d44;
+  color: #2537c7;
 }
 .editor header .ar-icon:is([aria-label='Sign out'], [aria-label='Home']) {
   display: inline-flex;
 }
 .editor .canvas-selection-bar {
   background: #ffffffed;
-  border-color: #bbd5c5;
-  box-shadow: 0 8px 24px #12351d18;
+  border-color: #b5bbce;
+  box-shadow: 0 8px 24px #171a2518;
 }
 .editor .canvas-selection-bar > span {
-  color: #234b35;
+  color: #303747;
 }
 .editor .time-label > svg {
-  color: #67816f;
+  color: #5e6579;
 }

@@ -6,12 +6,12 @@ import './panel.css'
 import './studio.css'
 import './theme.css'
 import './workspace.css'
+import './local-fonts.css'
 import './colorful.css'
 const root = createRoot(document.getElementById('root')!)
 if (import.meta.env.MODE === 'hosted' || import.meta.env.MODE === 'web') {
   import('./Auth.tsx').then(({ Auth }) => root.render(<Auth />))
 } else {
-  void import('./local-fonts.css')
   fetch('./plan')
     .then((r) => r.json())
     .then((p) => root.render(<Panel initial={parsePlan(p)} />))

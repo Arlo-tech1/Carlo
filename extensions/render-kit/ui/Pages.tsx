@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Plan } from '../src/plan.ts'
 import { Director } from './director.ts'
 import { addPage, movePage, pageList, removePage, selectPage } from './pages.ts'
-const PagePreview = memo(function PagePreview({ plan }: { plan: Plan }) {
+export const PagePreview = memo(function PagePreview({ plan, size = 96 }: { plan: Plan; size?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [visible, show] = useState(false)
   useEffect(() => {
@@ -18,7 +18,7 @@ const PagePreview = memo(function PagePreview({ plan }: { plan: Plan }) {
     void director.setPlan(plan, 0)
     return () => director.destroy()
   }, [plan, visible])
-  const scale = 96 / Math.max(plan.width, plan.height)
+  const scale = size / Math.max(plan.width, plan.height)
   return (
     <canvas
       ref={canvas}

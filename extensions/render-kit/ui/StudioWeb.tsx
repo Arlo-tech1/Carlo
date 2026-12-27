@@ -23,10 +23,11 @@ import { ProjectHome } from './ProjectHome.tsx'
 import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
 import { Panel } from './Panel.tsx'
-import { X, FolderOpen, Plus } from 'lucide-react'
+import { Brand } from './Brand.tsx'
+import { X, FolderOpen, Plus, Download, Upload } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 export function StudioWeb({ account }: { account?: { email: string; signOut: () => void } } = {}) {
-  const [active, open] = useState<{ id: string; plan: Plan }>()
+  const [active, open] = useState<{ id: string; plan: Plan; synced?: boolean }>()
   const [list, update] = useState<Draft[]>([])
   const [problem, report] = useState('')
   const [syncStatus, setSyncStatus] = useState('')
@@ -36,8 +37,12 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
   const selected = useRef<Plan>(demo)
   const picker = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [activity, setActivity] = useState('')
+  const [uploading, setUploading] = useState<string[]>([])
+  const sending = useRef(new Set<string>())
   async function transfer(action: () => Promise<void>) {
     setBusy(true)
+    setActivity('')
     report('')
     try {
       await action()
@@ -45,6 +50,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
       report(e instanceof Error ? e.message : 'Transfer failed. Check browser storage.')
     } finally {
       setBusy(false)
+      setActivity('')
     }
   }
   const [projectsOpen, showProjects] = useState(false)
@@ -53,9 +59,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     if (!projectsOpen) return
     screen.current?.querySelector('button')?.focus()
     return () =>
-      document
-        .querySelector<HTMLButtonElement>('.workspace-header [aria-controls="workspace-more"]')
-        ?.focus()
+      document.querySelector<HTMLButtonElement>('.workspace-header [aria-controls="workspace-more"]')?.focus()
   }, [projectsOpen])
   async function load() {
     try {
@@ -66,8 +70,10 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
       }
       try {
         const { drafts: cloud, deleted } = await cloudProjects()
-        await Promise.all(local.filter(draft => deleted.has(draft.id)).map(draft => removeDeviceDraft(draft.id)))
-        local = local.filter(draft => !deleted.has(draft.id))
+        await Promise.all(
+          local.filter((draft) => deleted.has(draft.id)).map((draft) => removeDeviceDraft(draft.id)),
+        )
+        local = local.filter((draft) => !deleted.has(draft.id))
         const cloudById = new Map(cloud.map((row) => [row.id, row]))
         const merged = new Map(cloudById)
         const resumesUpload = (draft: Draft, remote?: Draft) =>
@@ -75,6 +81,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         const pending = local.filter((draft) => {
           const remote = cloudById.get(draft.id)
           return (
+            !sending.current.has(draft.id) &&
             draft.id !== 'sample' &&
             (!remote || resumesUpload(draft, remote) || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
           )
@@ -84,7 +91,8 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           if (
             draft.id !== 'sample' &&
             (!remote || resumesUpload(draft, remote) || (draft.updatedAt ?? 0) > (remote.updatedAt ?? 0))
-          ) remote = draft
+          )
+            remote = draft
           if (remote?.cloud && draft.id === remote.id) {
             remote = { ...remote, thumbnail: draft.thumbnail }
           }
@@ -93,19 +101,39 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         const rows = [...merged.values()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         update(rows)
         if (pending.length) {
-          setSyncStatus(`Syncing your drafts to your Carlo account…`)
+          for (const draft of pending) sending.current.add(draft.id)
+          setUploading([...sending.current])
+          setSyncStatus('Syncing drafts. Keep Carlo open on this device.')
           void (async () => {
             let completed = 0
             let failed = 0
-            await Promise.all(
-              pending.map((draft) => prepareCloudDraft(draft.id, draft.plan).catch(() => {})),
-            )
+            await Promise.all(pending.map((draft) => prepareCloudDraft(draft.id, draft.plan).catch(() => {})))
             for (const draft of pending) {
               try {
-                await syncCloudDraft(draft.id, draft.plan)
+                await syncCloudDraft(draft.id, draft.plan, (file, total) =>
+                  setSyncStatus(
+                    'Uploading ' +
+                      draft.plan.name +
+                      ' · File ' +
+                      file +
+                      ' of ' +
+                      total +
+                      '. Keep Carlo open.',
+                  ),
+                )
+                update((rows) =>
+                  rows.map((row) =>
+                    row.id === draft.id && row.plan === draft.plan
+                      ? { ...row, cloud: true, syncing: false }
+                      : row,
+                  ),
+                )
                 completed++
               } catch {
                 failed++
+              } finally {
+                sending.current.delete(draft.id)
+                setUploading([...sending.current])
               }
               setSyncStatus(`Synced ${completed} of ${pending.length} drafts…`)
             }
@@ -115,7 +143,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
                 : `All ${completed} drafts are synced to your account.`,
             )
           })()
-        } else {
+        } else if (!sending.current.size) {
           setSyncStatus('')
         }
         return rows
@@ -150,39 +178,71 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     window.addEventListener('arlo-cloud-error', failed)
     return () => window.removeEventListener('arlo-cloud-error', failed)
   }, [])
-  function enter(id: string, plan: Plan) {
+  // Poll only while another device is sending media. A status refresh never
+  // runs the local migration or starts uploads of its own.
+  useEffect(() => {
+    if (!account || busy || (active && !projectsOpen) || !list.some((d) => d.syncing)) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    async function checkReady() {
+      if (document.visibilityState === 'visible') {
+        try {
+          const { drafts } = await cloudProjects()
+          if (stopped) return
+          const ready = new Map(drafts.filter((d) => !d.syncing).map((d) => [d.id, d]))
+          if (list.some((d) => d.syncing && ready.has(d.id)))
+            update((rows) => rows.map((row) => (row.syncing ? (ready.get(row.id) ?? row) : row)))
+        } catch {
+          // A failed status check leaves the last known state and local drafts in view.
+        }
+      }
+      if (!stopped) timer = setTimeout(checkReady, 20000)
+    }
+    timer = setTimeout(checkReady, 12000)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [account, active, projectsOpen, busy, list])
+  function enter(id: string, plan: Plan, synced = false) {
     window.history.replaceState({ ...window.history.state, carloProject: id }, '')
     localStorage.setItem('arlo-last', id)
     showProjects(false)
     releaseFiles()
-    open({ id, plan })
+    open({ id, plan, synced })
   }
   async function resumeDraft(draft: Draft) {
     await transfer(async () => {
-      if (draft.cloud) await hydrateCloudDraft(draft)
-      else if (account)
-        void syncCloudDraft(draft.id, draft.plan).catch((error) =>
-          window.dispatchEvent(
-            new CustomEvent('arlo-cloud-error', {
-              detail: error instanceof Error ? error.message : 'Cloud sync failed.',
-            }),
-          ),
+      if (draft.syncing) throw Error('Keep Carlo open on the device uploading this project.')
+      if (draft.cloud) {
+        setActivity('Opening ' + draft.plan.name + '…')
+        await hydrateCloudDraft(draft, (file, total) =>
+          setActivity('Opening ' + draft.plan.name + ' · File ' + file + ' of ' + total),
         )
-      enter(draft.id, draft.plan)
+      }
+      enter(draft.id, draft.plan, draft.cloud)
     })
   }
   async function launch(id: string, plan: Plan) {
     await transfer(async () => {
-      await saveDraft(id, plan)
-      enter(id, plan)
+      setActivity('Creating ' + plan.name + '…')
+      const synced = await saveDraft(id, plan, {
+        progress: (file, total) => setActivity('Uploading ' + plan.name + ' · File ' + file + ' of ' + total),
+      })
+      enter(id, plan, synced)
     })
   }
   function restoreFile(file: File) {
     void transfer(async () => {
+      setActivity('Restoring backup…')
       const project = await restore(file)
+      let synced = false
       if (account) {
         try {
-          await syncCloudDraft(project.id, project.plan)
+          await syncCloudDraft(project.id, project.plan, (file, total) =>
+            setActivity('Restoring · File ' + file + ' of ' + total),
+          )
+          synced = true
         } catch (error) {
           report(
             'Restored on this device, but cloud sync failed. ' +
@@ -190,7 +250,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           )
         }
       }
-      enter(project.id, project.plan)
+      enter(project.id, project.plan, synced)
     })
   }
   async function home(thumbnail?: string) {
@@ -207,15 +267,24 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
     return (
       <ProjectHome
         drafts={list}
+        activity={activity}
+        uploading={uploading}
+        refresh={() =>
+          void transfer(async () => {
+            await load()
+          })
+        }
         lastId={localStorage.getItem('arlo-last')}
         busy={busy}
         problem={problem}
         account={account}
         syncStatus={syncStatus}
-        remove={(draft) => void transfer(async () => {
-          await deleteProject(draft, !!account)
-          update(rows => rows.filter(row => row.id !== draft.id))
-        })}
+        remove={(draft) =>
+          void transfer(async () => {
+            await deleteProject(draft, !!account)
+            update((rows) => rows.filter((row) => row.id !== draft.id))
+          })
+        }
         create={(plan) => void launch(crypto.randomUUID(), plan)}
         resume={(draft) => void resumeDraft(draft)}
         restore={restoreFile}
@@ -229,6 +298,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           create={(plan) => void launch(crypto.randomUUID(), plan)}
           key={active.id}
           initial={active.plan}
+          synced={active.synced}
           account={account}
           projectId={active.id}
           home={(thumbnail) => void home(thumbnail)}
@@ -260,31 +330,30 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         <section
           ref={screen}
           className="arlo project-dialog project-screen"
-          aria-label="Projects on this device"
+          aria-label="Manage projects"
           onKeyDown={(event) => {
             if (event.key === 'Escape') showProjects(false)
           }}
         >
-          <div className="ar-row">
-            <h3>Projects on this device</h3>
+          <div className="ar-row manager-header">
+            <Brand />
             <span className="ar-push" />
             <IconButton label="Close projects" click={() => showProjects(false)}>
               <X />
             </IconButton>
           </div>
-          <small>
-            Media stays in this browser. Keep your originals and download your finished work before
-            clearing site data.
-          </small>
+          <div className="manager-heading">
+            <h2>Manage projects</h2>
+            <p>
+              {selected.current.name} · {selected.current.width} × {selected.current.height}
+            </p>
+          </div>
           <div className="ar-row backup-buttons">
-            <button
-              disabled={busy}
-              onClick={() => void transfer(() => backup(selected.current, active.id))}
-            >
-              Back up project
+            <button disabled={busy} onClick={() => void transfer(() => backup(selected.current, active.id))}>
+              <Download /> Back up project
             </button>
             <button disabled={busy} onClick={() => picker.current?.click()}>
-              Restore backup
+              <Upload /> Restore backup
             </button>
             <input
               hidden
@@ -298,7 +367,7 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
               }}
             />
           </div>
-          <small>Backups include imported media. Restore opens a separate copy.</small>
+          <small>Backups include your media. Restoring one creates a separate copy.</small>
           {storage && <small>{storage}</small>}
           {!!history.length && (
             <details className="tool-options">
@@ -324,8 +393,8 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
           <details className="tool-options">
             <summary>Duplicate in another size</summary>
             <small>
-              Copies this project. Text and shapes keep their relative spacing. Pictures and videos refit
-              to the new canvas.
+              Copies this project. Text and shapes keep their relative spacing. Pictures and videos refit to
+              the new canvas.
             </small>
             <div className="ar-row">
               <select
@@ -368,70 +437,88 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
               ))}
             </div>
           </details>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const data = new FormData(e.currentTarget)
-              const name = String(data.get('title')).trim() || 'Untitled'
-              const size = String(data.get('size'))
-              const rate = Number(data.get('fps'))
-              const plan = parsePlan({
-                schema: 'arlo.render/1',
-                name,
-                width: size === 'wide' ? 1920 : 1080,
-                height: size === 'tall' ? 1920 : size === 'post' ? 1350 : 1080,
-                rate: { num: rate, den: 1 },
-                clips: [
-                  {
-                    id: 'Starter title',
-                    kind: 'text',
-                    start: 0,
-                    text: name,
-                    frames: rate * 3,
-                    animation: 'rise',
-                    intro: 12,
-                  },
-                ],
-              })
-              void launch(crypto.randomUUID(), plan)
-            }}
-          >
-            <label className="ar-field">
-              Project name
-              <input name="title" autoComplete="off" maxLength={180} placeholder="Untitled" />
-            </label>
-            <div className="ar-row">
-              <select aria-label="Canvas shape" name="size">
-                <option value="wide">16:9 · Landscape</option>
-                <option value="tall">9:16 · Portrait</option>
-                <option value="post">4:5 · Social post</option>
-                <option value="square">1:1 · Square</option>
-              </select>
-              <select aria-label="Frame rate" name="fps" defaultValue={30}>
-                {[24, 25, 30, 60].map((n) => (
-                  <option value={n} key={n}>
-                    {n} fps
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button className="ar-primary">
-              <Plus /> Create project
-            </button>
-          </form>
+          <details className="tool-options">
+            <summary>Create a video</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = new FormData(e.currentTarget)
+                const name = String(data.get('title')).trim() || 'Untitled'
+                const size = String(data.get('size'))
+                const rate = Number(data.get('fps'))
+                const plan = parsePlan({
+                  schema: 'arlo.render/1',
+                  name,
+                  width: size === 'wide' ? 1920 : 1080,
+                  height: size === 'tall' ? 1920 : size === 'post' ? 1350 : 1080,
+                  rate: { num: rate, den: 1 },
+                  clips: [
+                    {
+                      id: 'Starter title',
+                      kind: 'text',
+                      start: 0,
+                      text: name,
+                      frames: rate * 3,
+                      animation: 'rise',
+                      intro: 12,
+                    },
+                  ],
+                })
+                void launch(crypto.randomUUID(), plan)
+              }}
+            >
+              <label className="ar-field">
+                Project name
+                <input name="title" autoComplete="off" maxLength={180} placeholder="Untitled" />
+              </label>
+              <div className="ar-row">
+                <select aria-label="Canvas shape" name="size">
+                  <option value="wide">16:9 · Landscape</option>
+                  <option value="tall">9:16 · Portrait</option>
+                  <option value="post">4:5 · Social post</option>
+                  <option value="square">1:1 · Square</option>
+                </select>
+                <select aria-label="Frame rate" name="fps" defaultValue={30}>
+                  {[24, 25, 30, 60].map((n) => (
+                    <option value={n} key={n}>
+                      {n} fps
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button className="ar-primary">
+                <Plus /> Create project
+              </button>
+            </form>
+          </details>
+          <h3>Switch project</h3>
+          {busy && <p role="status">{activity || 'Working…'}</p>}
           {problem && <small role="alert">{problem}</small>}
           <div className="project-list">
             {[
-              ...(list.some((row) => row.id === 'sample') ? [] : [{ id: 'sample', plan: demo }]),
+              ...(list.some((row) => row.id === 'sample') ? [] : [{ id: 'sample', plan: demo } as Draft]),
               ...list,
-            ].map(({ id, plan }) => (
-              <button key={id} onClick={() => (id === active.id ? showProjects(false) : enter(id, plan))}>
-                <FolderOpen />
-                <b>{plan.name}</b>
-                <span className="ar-push" />
-                <small>{id === active.id ? 'Open' : plan.width + ' × ' + plan.height}</small>
-              </button>
-            ))}
+            ].map((draft) => {
+              const { id, plan } = draft
+              return (
+                <button
+                  key={id}
+                  disabled={busy || draft.syncing}
+                  onClick={() => (id === active.id ? showProjects(false) : void resumeDraft(draft))}
+                >
+                  <FolderOpen />
+                  <b title={plan.name}>{plan.name}</b>
+                  <span className="ar-push" />
+                  <small>
+                    {id === active.id
+                      ? 'Open'
+                      : draft.syncing
+                        ? 'Waiting for media'
+                        : plan.width + ' × ' + plan.height}
+                  </small>
+                </button>
+              )
+            })}
           </div>
           <button className="ar-link" onClick={() => void launch(crypto.randomUUID(), demo)}>
             Open a fresh copy of Afterglow

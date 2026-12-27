@@ -9,9 +9,6 @@ import {
   EyeOff,
   ArrowUp,
   ArrowDown,
-  Undo2,
-  Redo2,
-  Layers,
   Copy,
   Trash2,
   Scissors,
@@ -33,27 +30,26 @@ import { positionClip } from './timeline.ts'
 import type { Clip, Plan } from '../src/plan.ts'
 import type { Inspector } from './Captions.tsx'
 import type { Operation } from '../src/edits.ts'
+import { TaskHeading } from './Workspace.tsx'
 import type { EditTask } from './Workspace.tsx'
 export function DesignRail({
+  close,
   plan: p,
   edit,
   selected,
   select,
   frame,
   action,
-  undo,
-  redo,
   seek,
   picked,
   group,
   multiMode,
   multiple,
 }: Omit<Inspector, 'error'> & {
+  close: () => void
   selected: string
   select: (s: string, add?: boolean) => void
   action: (o: Operation) => void
-  undo?: () => void
-  redo?: () => void
   picked: Clip[]
   group: (op: 'group' | 'ungroup' | 'lock' | 'unlock') => void
   multiMode: boolean
@@ -105,49 +101,10 @@ export function DesignRail({
   }
   return (
     <div className="design-rail">
-      <div className="ar-row">
-        <IconButton label="Undo" disabled={!undo} click={() => undo?.()}>
-          <Undo2 />
-        </IconButton>
-        <IconButton label="Redo" disabled={!redo} click={() => redo?.()}>
-          <Redo2 />
-        </IconButton>
-        <button onClick={() => shape('rectangle')}>
-          <Square />
-          Rectangle
-        </button>
-        <button onClick={() => shape('ellipse')}>
-          <Circle />
-          Ellipse
-        </button>
-        <button onClick={() => shape('triangle')}>
-          <Triangle />
-          Triangle
-        </button>
-        <button onClick={() => action({ type: 'title', text: 'New title', at: frame })}>
-          <Type />
-          Text
-        </button>
-        <span className="ar-push" />
-        <label className="ar-row">
-          Background{' '}
-          <input
-            type="color"
-            aria-label="Canvas background"
-            value={p.background}
-            onChange={(e) => edit({ background: e.target.value, transparent: false })}
-          />
-        </label>
-        <Switch
-          label="Transparent PNG"
-          on={!!p.transparent}
-          set={(transparent) => edit({ transparent })}
-        />
-      </div>
-      <div className="ar-row">
-        <Layers />
-        <strong>Layer stack</strong>
-        <small>Shift-click layers to select together</small>
+      <TaskHeading title="Layers" close={close}>
+        <small>{picked.length ? picked.length + ' selected' : p.clips.length + ' layers'}</small>
+      </TaskHeading>
+      <div className="layer-controls" role="group" aria-label="Arrange layers">
         <IconButton label="Select multiple layers" active={multiMode} click={() => multiple(!multiMode)}>
           <SquareDashedMousePointer />
         </IconButton>
@@ -155,9 +112,7 @@ export function DesignRail({
           <button
             disabled={!picked.length || picked.some((v) => v.locked)}
             aria-label={
-              picked.every((v) => v.group && v.group === picked[0].group)
-                ? 'Ungroup layers'
-                : 'Group layers'
+              picked.every((v) => v.group && v.group === picked[0].group) ? 'Ungroup layers' : 'Group layers'
             }
             onClick={() =>
               group(picked.every((v) => v.group && v.group === picked[0].group) ? 'ungroup' : 'group')
@@ -176,14 +131,14 @@ export function DesignRail({
         </IconButton>
         <IconButton
           label="Center horizontally"
-          disabled={picked.some((v) => v.locked)}
+          disabled={!picked.length || picked.some((v) => v.locked)}
           click={() => align('x')}
         >
           <AlignCenter />
         </IconButton>
         <IconButton
           label="Center vertically"
-          disabled={picked.some((v) => v.locked)}
+          disabled={!picked.length || picked.some((v) => v.locked)}
           click={() => align('y')}
         >
           <AlignCenterVertical />
@@ -210,7 +165,7 @@ export function DesignRail({
         </IconButton>
         <IconButton
           label="Duplicate layer"
-          disabled={c.locked}
+          disabled={!selected || c.locked || c.id === 'Blank canvas'}
           click={() => action({ type: 'duplicate' })}
         >
           <Copy />
@@ -222,13 +177,15 @@ export function DesignRail({
         >
           <Trash2 />
         </IconButton>
-        <input
-          aria-label="Filter layers"
-          type="search"
-          placeholder="Find layer"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+      </div>
+      <input
+        aria-label="Filter layers"
+        type="search"
+        placeholder="Find layer"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      <div className="stack-list">
         {filter && !p.clips.some((v) => v.id.toLowerCase().includes(filter.toLowerCase())) && (
           <small>No matching layers</small>
         )}
@@ -247,21 +204,51 @@ export function DesignRail({
                 }}
               >
                 <i style={{ background: v.color }} />
-                {v.id}
+                <span>{v.id}</span>
                 {v.locked ? <Lock size={12} /> : v.group ? <Group size={12} /> : null}
               </button>
               <IconButton
                 label={'Visibility ' + v.id}
                 disabled={v.locked}
-                click={() =>
-                  edit({ clips: p.clips.map((a) => (a === v ? { ...v, hidden: !v.hidden } : a)) })
-                }
+                click={() => edit({ clips: p.clips.map((a) => (a === v ? { ...v, hidden: !v.hidden } : a)) })}
               >
                 {v.hidden ? <EyeOff /> : <Eye />}
               </IconButton>
             </div>
           ))}
       </div>
+      <details className="stack-options">
+        <summary>Add a layer or change the background</summary>
+        <div className="ar-row">
+          <button onClick={() => shape('rectangle')}>
+            <Square />
+            Rectangle
+          </button>
+          <button onClick={() => shape('ellipse')}>
+            <Circle />
+            Ellipse
+          </button>
+          <button onClick={() => shape('triangle')}>
+            <Triangle />
+            Triangle
+          </button>
+          <button onClick={() => action({ type: 'title', text: 'New title', at: frame })}>
+            <Type />
+            Text
+          </button>
+          <span className="ar-push" />
+          <label className="ar-row">
+            Background{' '}
+            <input
+              type="color"
+              aria-label="Canvas background"
+              value={p.background}
+              onChange={(e) => edit({ background: e.target.value, transparent: false })}
+            />
+          </label>
+          <Switch label="Transparent PNG" on={!!p.transparent} set={(transparent) => edit({ transparent })} />
+        </div>
+      </details>
     </div>
   )
 }
@@ -326,8 +313,7 @@ export function DesignTools({
         <details className="tool-options" data-layer-tool="crop" open={tool === 'crop' || undefined}>
           <summary>Crop source</summary>
           <small>
-            Trim the source edges, then fit the remaining picture to the canvas. Original media stays
-            intact.
+            Trim the source edges, then fit the remaining picture to the canvas. Original media stays intact.
           </small>
           <fieldset disabled={c.locked} style={{ border: 0, padding: 0, minWidth: 0 }}>
             {(['x', 'y'] as const).map((axis) => {
@@ -388,44 +374,43 @@ export function DesignTools({
           </div>
         </>
       )}
-      {['all', 'appearance'].includes(tool) &&
-        (plan.design || c.kind === 'image' || c.kind === 'video') && (
-          <div className="ar-row">
+      {['all', 'appearance'].includes(tool) && (plan.design || c.kind === 'image' || c.kind === 'video') && (
+        <div className="ar-row">
+          <Select
+            label="Blend mode"
+            choices={[
+              'source-over',
+              'multiply',
+              'screen',
+              'overlay',
+              'soft-light',
+              'darken',
+              'lighten',
+              'difference',
+            ]}
+            value={c.blend ?? 'source-over'}
+            names={[
+              'Normal',
+              'Multiply',
+              'Screen',
+              'Overlay',
+              'Soft light',
+              'Darken',
+              'Lighten',
+              'Difference',
+            ]}
+            set={(blend) => update({ blend })}
+          />
+          {['image', 'video'].includes(c.kind) && (
             <Select
-              label="Blend mode"
-              choices={[
-                'source-over',
-                'multiply',
-                'screen',
-                'overlay',
-                'soft-light',
-                'darken',
-                'lighten',
-                'difference',
-              ]}
-              value={c.blend ?? 'source-over'}
-              names={[
-                'Normal',
-                'Multiply',
-                'Screen',
-                'Overlay',
-                'Soft light',
-                'Darken',
-                'Lighten',
-                'Difference',
-              ]}
-              set={(blend) => update({ blend })}
+              label="Mask"
+              value={c.mask ?? 'none'}
+              choices={['none', 'circle', 'rounded', 'diamond', 'oval']}
+              set={(mask) => update({ mask })}
             />
-            {['image', 'video'].includes(c.kind) && (
-              <Select
-                label="Mask"
-                value={c.mask ?? 'none'}
-                choices={['none', 'circle', 'rounded', 'diamond', 'oval']}
-                set={(mask) => update({ mask })}
-              />
-            )}
-          </div>
-        )}
+          )}
+        </div>
+      )}
       {['all', 'appearance'].includes(tool) && browserBuild && c.kind === 'image' && (
         <details className="tool-options">
           <summary>
@@ -433,8 +418,7 @@ export function DesignTools({
             Portrait cutout
           </summary>
           <small>
-            Works best with one person. MODNet runs on this device. First use downloads the model and
-            runtime.
+            Works best with one person. MODNet runs on this device. First use downloads the model and runtime.
           </small>
           {busy ? (
             <button

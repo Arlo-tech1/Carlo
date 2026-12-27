@@ -279,6 +279,30 @@ export function StudioWeb({ account }: { account?: { email: string; signOut: () 
         problem={problem}
         account={account}
         syncStatus={syncStatus}
+        task={(draft, action) =>
+          void transfer(async () => {
+            if (draft.syncing || sending.current.has(draft.id))
+              throw Error('Wait for the media to finish syncing.')
+            if (draft.cloud)
+              await hydrateCloudDraft(draft, (i, total) => setActivity('Opening file ' + i + ' of ' + total))
+            if (action === 'backup') {
+              setActivity('Preparing backup…')
+              await backup(draft.plan, draft.id)
+            } else {
+              const name = draft.plan.name.slice(0, 170) + ' copy'
+              let copy = name
+              let index = 2
+              while (list.some((d) => d.plan.name === copy)) copy = name + ' ' + index++
+              const plan = parsePlan({ ...draft.plan, name: copy })
+              const id = crypto.randomUUID()
+              setActivity('Making a copy…')
+              const uploaded = await saveDraft(id, plan, {
+                progress: (i, n) => setActivity('Copying file ' + i + ' of ' + n),
+              })
+              enter(id, plan, uploaded)
+            }
+          })
+        }
         remove={(draft) =>
           void transfer(async () => {
             await deleteProject(draft, !!account)

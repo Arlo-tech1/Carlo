@@ -236,17 +236,6 @@
   max-width: 100vw;
   max-height: 100vh;
 }
-.ar-guides,
-.ar-guides:after {
-  position: absolute;
-  inset: 5%;
-  border: 1px dashed #ffffff94;
-  pointer-events: none;
-}
-.ar-guides:after {
-  content: '';
-  inset: 5.55%;
-}
 .ar-empty {
   color: var(--muted);
   text-align: center;

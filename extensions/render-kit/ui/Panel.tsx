@@ -1,3 +1,6 @@
+import { Toolbox, sectionsFor } from './Toolbox.tsx'
+import { usePreference } from './preferences.ts'
+import { distinct } from './editTools.ts'
 import { resizedCopy } from './variants.ts'
 import { Pages } from './Pages.tsx'
 import { syncPages, pageList } from './pages.ts'
@@ -156,6 +159,24 @@ export function Panel({
   const [moreOpen, setMoreOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
+  const [tools, toolsOpen] = useState('')
+  const [guides, setGuides] = usePreference<string[]>('canvas-guides', [])
+  const [preferences, setPreferences] = usePreference<string[]>('editor', [])
+  const toggleGuides = () =>
+    setGuides((values) =>
+      !values.some((v) => !v.includes('=') && v !== 'Dark lines' && v !== 'Hide guides')
+        ? [...values.filter((v) => v !== 'Hide guides'), 'Rule of thirds']
+        : values.includes('Hide guides')
+          ? values.filter((v) => v !== 'Hide guides')
+          : [...values, 'Hide guides'],
+    )
+  function showTools(section: string) {
+    if (active) return
+    director?.pause()
+    player.current?.pause()
+    closeTasks()
+    toolsOpen(section)
+  }
   const [zoom, setZoom] = useState(1)
   const [layersOpen, setLayersOpen] = useState(false)
   const [collapsed, collapse] = useState(() => window.innerHeight < 500)
@@ -313,7 +334,9 @@ export function Panel({
   }, [selected, p, openComposition])
   const count = duration(p)
   const [frame, update] = useState(
-    p.design || p.motionGraphics ? 0 : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
+    p.design || p.motionGraphics || preferences.includes('Start at zero')
+      ? 0
+      : Math.min(count - 1, Math.round(p.rate.num / p.rate.den)),
   )
   const [settings, setSettings] = useState<Settings>(() =>
     optionsSchema.parse({ to: count, format: p.design ? 'png' : formats[0] }),
@@ -370,9 +393,10 @@ export function Panel({
         changes = { ...changes, clips }
       } catch (e) {
         error((e as Error).message)
-        return
+        return false
       }
     commitPlan({ ...p, ...changes })
+    return true
   }
   function commitPlan(next: Plan) {
     if (next.captions.length !== p.captions.length) focus(undefined)
@@ -835,6 +859,85 @@ export function Panel({
         e.target.closest('input, textarea, select, [contenteditable="true"]')
       )
         return
+      if (e.isComposing || e.altKey) return
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        e.preventDefault()
+        showTools('Overview')
+        return
+      }
+      if (!e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase()
+        if (key === '?') {
+          e.preventDefault()
+          closeTasks()
+          showHelp(true)
+          return
+        }
+        if (key === 'g') {
+          e.preventDefault()
+          toggleGuides()
+          return
+        }
+        if (key === '0') {
+          e.preventDefault()
+          setZoom(1)
+          return
+        }
+        if (key === '-' || key === '=' || key === '+') {
+          e.preventDefault()
+          setZoom(clamp(zoom + (key === '-' ? -0.25 : 0.25), 0.25, 2))
+          return
+        }
+        if (!p.design) {
+          if (key === 'home' || key === 'end') {
+            e.preventDefault()
+            go(key === 'home' ? 0 : count - 1)
+            return
+          }
+          if (key === 'i' || key === 'o') {
+            e.preventDefault()
+            setting(
+              key === 'i'
+                ? { from: frame, to: Math.max(frame + 1, to) }
+                : { from: Math.min(frame, from), to: frame + 1 },
+            )
+            return
+          }
+          if (key === 'm') {
+            e.preventDefault()
+            if (e.repeat) return
+            const list = p.beatMarkers ?? []
+            if (!list.includes(frame) && list.length >= 10000) return error('Marker limit reached.')
+            edit({
+              beatMarkers: list.includes(frame)
+                ? list.filter((at) => at !== frame)
+                : distinct([...list, frame]),
+            })
+            return
+          }
+          if (['[', ']'].includes(key)) {
+            e.preventDefault()
+            const list = distinct(p.beatMarkers ?? [])
+            go(
+              key === '['
+                ? (list.findLast((n) => n < frame) ?? 0)
+                : (list.find((n) => n > frame) ?? count - 1),
+            )
+            return
+          }
+          if (key === 'j' || key === 'l') {
+            e.preventDefault()
+            go(frame + (key === 'j' ? -1 : 1) * Math.round(p.rate.num / p.rate.den) * (e.shiftKey ? 5 : 1))
+            return
+          }
+          if (key === 'k') {
+            e.preventDefault()
+            director?.pause()
+            player.current?.pause()
+            return
+          }
+        }
+      }
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
         if (k === 'k') {
@@ -1314,6 +1417,8 @@ export function Panel({
           })),
         )
         .concat([
+          { name: 'Editing tools', detail: 'Review and edit · Ctrl + /', run: () => showTools('Overview') },
+          ...sectionsFor(p).map(([name, detail]) => ({ name, detail, run: () => showTools(name) })),
           {
             name: 'Canvas zoom · Fit canvas',
             detail: 'View',
@@ -1392,6 +1497,10 @@ export function Panel({
     <div
       className={
         'arlo editor workspace' +
+        (preferences.includes('Larger controls') ? ' big-controls' : '') +
+        (preferences.includes('High contrast') ? ' strong-contrast' : '') +
+        (preferences.includes('Reduced motion') ? ' no-effects' : '') +
+        (preferences.includes('Dark stage') ? ' dark-stage' : '') +
         (p.design ? ' design-mode' : '') +
         (p.transparent ? ' alpha' : '') +
         (fontsOpen ? ' fonts-open' : '') +
@@ -1555,6 +1664,10 @@ export function Panel({
               </small>
             </div>
             <div className="menu-actions">
+              <button onClick={() => showTools('Overview')}>
+                <SlidersHorizontal />
+                Editing tools
+              </button>
               <button onClick={openSearch}>
                 <Search /> Find tools
               </button>
@@ -1663,6 +1776,38 @@ export function Panel({
           </section>
         )}
         <WorkspaceRail design={!!p.design} current={mediaVisible ? addTool : undefined} choose={openAdd} />
+        {tools && (
+          <Toolbox
+            initial={tools}
+            close={() => toolsOpen('')}
+            plan={p}
+            picked={picked}
+            frame={frame}
+            go={go}
+            pick={pick}
+            edit={edit}
+            settings={settings}
+            setting={setting}
+            guides={guides}
+            setGuides={setGuides}
+            preferences={preferences}
+            setPreferences={setPreferences}
+            preview={
+              director
+                ? (a, b) => {
+                    toolsOpen('')
+                    void director.play(a, b).catch((cause) => error(String(cause)))
+                  }
+                : undefined
+            }
+            openOutput={() => {
+              toolsOpen('')
+              openTask('Output')
+            }}
+            undo={undo}
+            canUndo={!!past.length}
+          />
+        )}
         {searchOpen && <FeatureSearch close={closeTasks} features={featureCommands} />}
         {fontsOpen && (
           <FontLibrary
@@ -1725,6 +1870,9 @@ export function Panel({
           />
         </Library>
         <Monitor
+          setGuides={setGuides}
+          guides={guides}
+          preferences={preferences}
           selectionTools={
             picked.length > 1 ? (
               <>
@@ -2503,6 +2651,21 @@ export function Panel({
               ['Step one frame', '←   →'],
               ['Step ten frames', 'Shift + ←   →'],
               ['Find tools', 'Ctrl + K'],
+              ['Editing tools', 'Ctrl + /'],
+              ['Shortcut help', '?'],
+              ['Guides', 'G'],
+              ['Fit or zoom', '0 · − / +'],
+              ...(!p.design
+                ? [
+                    ['First / last frame', 'Home / End'],
+                    ['Back / forward 1 second', 'J / L'],
+                    ['Jump 5 seconds', 'Shift + J / L'],
+                    ['Pause playback', 'K'],
+                    ['Range in / out', 'I / O'],
+                    ['Toggle marker', 'M'],
+                    ['Previous / next marker', '[ / ]'],
+                  ]
+                : []),
               ['Undo / redo', 'Ctrl + Z / Y'],
               ...(p.design
                 ? [

@@ -1,3 +1,4 @@
+import { normalize, usePreference } from './preferences.ts'
 import { useEffect, useRef, useState } from 'react'
 import { LayoutTemplate, Shapes, Type, Images, Music2, X, Search, Blend, ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -58,15 +59,28 @@ const synonyms: Record<string, string> = {
 }
 export function FeatureSearch({ features, close }: { features: Feature[]; close: () => void }) {
   const [query, search] = useState('')
+  const [recent, remember] = usePreference<string[]>('recent-tools', [])
+  const [pinned, pin] = usePreference<string[]>('pinned-tools', [])
+  function run(item: Feature) {
+    const updated = [item.name, ...recent.filter((name) => name !== item.name)].slice(0, 4)
+    // The tool can unmount search in this event, before the preference effect runs.
+    try {
+      localStorage.setItem('carlo-ui/recent-tools', JSON.stringify(updated))
+    } catch {
+      /* optional */
+    }
+    item.run()
+  }
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => {
     field.current?.focus()
   }, [])
   const [index, highlight] = useState(0)
   const list = useRef<HTMLDivElement>(null)
-  const term = query.toLowerCase().trim()
+  const term = normalize(query)
   const words = term.split(/\s+/)
   const quick = [
+    'Editing tools',
     'Media library',
     'Text library',
     'Elements library',
@@ -80,14 +94,18 @@ export function FeatureSearch({ features, close }: { features: Feature[]; close:
     ? features
         .filter((item) =>
           words.every((word) =>
-            [item.name, item.detail, synonyms[item.name] ?? ''].join(' ').toLowerCase().includes(word),
+            normalize([item.name, item.detail, synonyms[item.name] ?? ''].join(' ')).includes(word),
           ),
         )
         .sort(
           (a, b) =>
-            Number(b.name.toLowerCase().startsWith(term)) - Number(a.name.toLowerCase().startsWith(term)),
+            Number(normalize(b.name) === term) - Number(normalize(a.name) === term) ||
+            Number(normalize(b.name).startsWith(term)) - Number(normalize(a.name).startsWith(term)) ||
+            Number(pinned.includes(b.name)) - Number(pinned.includes(a.name)),
         )
-    : quick.flatMap((name) => features.filter((item) => item.name === name))
+    : [...new Set([...pinned, ...recent, ...quick])].flatMap((name) =>
+        features.filter((item) => item.name === name),
+      )
   const active = matches[index] ? index : 0
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
@@ -125,10 +143,16 @@ export function FeatureSearch({ features, close }: { features: Feature[]; close:
             highlight(0)
           }}
           onKeyDown={(event) => {
-            if (!matches.length) return
+            if (!matches.length || event.nativeEvent.isComposing) return
+            if (event.key === 'PageDown' || event.key === 'PageUp') {
+              event.preventDefault()
+              highlight(
+                Math.min(matches.length - 1, Math.max(0, active + (event.key === 'PageDown' ? 6 : -6))),
+              )
+            }
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
-              matches[active].run()
+              run(matches[active])
             }
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
@@ -137,6 +161,32 @@ export function FeatureSearch({ features, close }: { features: Feature[]; close:
           }}
         />
       </label>
+      <div className="search-shortcuts">
+        {matches[active] && (
+          <button
+            title={matches[active].name}
+            onClick={() => {
+              const name = matches[active].name
+              pin((names) => (names.includes(name) ? names.filter((n) => n !== name) : [name, ...names]))
+              field.current?.focus()
+            }}
+          >
+            {pinned.includes(matches[active].name) ? 'Unpin' : 'Pin'} selected
+          </button>
+        )}
+        {!!recent.length && <button onClick={() => remember([])}>Clear recent</button>}
+        {!!query && (
+          <button
+            onClick={() => {
+              search('')
+              highlight(0)
+              field.current?.focus()
+            }}
+          >
+            Reset
+          </button>
+        )}
+      </div>
       <p className="search-count" role="status">
         {!term
           ? 'Quick access'
@@ -158,11 +208,11 @@ export function FeatureSearch({ features, close }: { features: Feature[]; close:
             key={item.name + item.detail + i}
             id={'feature-' + i}
             aria-selected={i === active}
-            onClick={item.run}
+            onClick={() => run(item)}
           >
             <strong>{item.name}</strong>
             <small>{item.detail}</small>
-            <ArrowUpRight />
+            {pinned.includes(item.name) ? <span aria-label="Pinned">★</span> : <ArrowUpRight />}
           </button>
         ))}
       </div>

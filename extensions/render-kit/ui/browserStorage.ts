@@ -222,9 +222,16 @@ export async function ingest(
 // Blob slices keep large videos out of JSON and out of the JS heap.
 const maxHeader = 16 * 1024 * 1024
 export async function hasAsset(src: string) {
-  return fixtures.has(src) || !!(await store<Blob>('asset/' + src))
+  if (fixtures.has(src)) return true
+  const db = await database()
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction('files', 'readonly')
+    const check = tx.objectStore('files').getKey('asset/' + src)
+    tx.oncomplete = () => resolve(check.result !== undefined)
+    tx.onabort = () => reject(tx.error)
+  })
 }
-function assetPaths(plan: Plan) {
+export function assetPaths(plan: Plan) {
   return [
     ...plan.clips.flatMap((clip) => [clip.src, clip.fontFile]),
     ...(plan.pages?.flatMap((page) => page.canvas.clips.flatMap((clip) => [clip.src, clip.fontFile])) ?? []),
@@ -757,7 +764,7 @@ export async function hydrateCloudDraft(draft: Draft, progress?: FileProgress) {
   let count = 0
   for (const src of paths) {
     progress?.(++count, paths.size)
-    if (await store<Blob>('asset/' + src)) continue
+    if (await hasAsset(src)) continue
     const path = cloudObjectPath(session.user.id, draft.id, src)
     const { response } = await cloudRequest('/storage/v1/object/authenticated/' + cloudBucket + '/' + path, {
       cache: 'no-store',

@@ -1,0 +1,312 @@
+.carlo-tools,
+.carlo-tools * {
+  box-sizing: border-box;
+}
+.carlo-tools {
+  border: 1px solid #dce0ee;
+  border-radius: 22px;
+  width: min(700px, calc(100% - 32px));
+  padding: 0;
+  background: #fbfcfe;
+  color: #151928;
+  font:
+    14px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  box-shadow: 0 20px 100px #0a153447;
+  overflow: hidden;
+}
+.carlo-tools[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+}
+.carlo-tools::backdrop {
+  background: #0e142c80;
+  backdrop-filter: blur(6px);
+}
+.carlo-tools :is(button, input, select) {
+  color: inherit;
+  font: inherit;
+  min-height: 42px;
+  min-width: 0;
+  max-width: 100%;
+  background: white;
+  border: 1px solid #d9ddea;
+  border-radius: 11px;
+  padding: 9px 12px;
+}
+.carlo-tools :is(button, select, summary, .tool-check) {
+  cursor: pointer;
+}
+.carlo-tools :is(button, select) {
+  font-weight: 600;
+  font-size: 13px;
+}
+.carlo-tools :is(button:enabled:hover, .tool-check:hover) {
+  background: #edf0ff;
+  color: #2236cb;
+  border-color: #8995fc;
+}
+.carlo-tools button:disabled {
+  cursor: default;
+  color: #82899c;
+  background: #f3f4f8;
+}
+.carlo-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.carlo-tools :focus-visible {
+  outline: 3px solid #495bed;
+  outline-offset: 2px;
+}
+.carlo-tools :is(header, footer, .tool-bar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: white;
+  padding: 14px 22px;
+  flex: none;
+}
+.carlo-tools header {
+  padding-bottom: 4px;
+}
+.carlo-tools header div {
+  min-width: 0;
+}
+.carlo-tools header small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.carlo-tools h2 {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  margin: 2px 0;
+}
+.carlo-tools h3 {
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+.carlo-tools small,
+.carlo-tools p,
+.carlo-tools footer span {
+  color: #535d75;
+  font-size: 13px;
+  margin: 0;
+}
+.carlo-tools .tool-bar {
+  border-bottom: 1px solid #e3e6ef;
+  padding-top: 10px;
+}
+.carlo-tools .tool-bar select {
+  flex: 1;
+  font-size: 14px;
+}
+.carlo-tools .tool-body {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px;
+  scroll-padding: 10px;
+}
+.carlo-tools footer {
+  border-top: 1px solid #e3e6ef;
+  overflow-wrap: anywhere;
+}
+.carlo-tools footer span {
+  max-height: 5em;
+  overflow: auto;
+}
+.carlo-tools footer button {
+  background: #3349dc;
+  color: white;
+  flex: none;
+  border: none;
+  padding-inline: 18px;
+}
+.carlo-tools .tool-grid,
+.carlo-tools .tool-index,
+.carlo-tools .tool-pair,
+.carlo-tools .tool-track {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.carlo-tools .tool-track {
+  grid-template-columns: 1fr auto;
+}
+.carlo-tools .tool-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+}
+.carlo-tools .tool-row {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.carlo-tools .tool-row span {
+  min-width: 0;
+}
+.carlo-tools .tool-row svg {
+  flex: none;
+  color: #4a55be;
+}
+.carlo-tools .tool-row small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.carlo-tools .tool-index button {
+  min-height: 82px;
+}
+.carlo-tools .tool-example {
+  padding: 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  background: #eef1fd;
+  white-space: pre-wrap;
+}
+.carlo-tools .tool-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px;
+}
+.carlo-tools .tool-swatches button {
+  width: 42px;
+  border-radius: 50%;
+  border: 1px solid #10142a38;
+}
+.carlo-tools .tool-swatches button[aria-pressed='true'] {
+  outline: 2px solid #374ddd;
+  outline-offset: 3px;
+}
+.carlo-tools label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.carlo-tools input[type='color'] {
+  width: 100%;
+  padding: 4px;
+}
+.carlo-tools .tool-check {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  gap: 10px;
+  border: 1px solid #d9ddea;
+  background: white;
+  border-radius: 12px;
+}
+.carlo-tools input[type='checkbox'] {
+  accent-color: #374de2;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: none;
+  margin: 0;
+}
+.carlo-tools footer .tool-error {
+  color: #b02038;
+}
+.workspace .search-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 10px;
+}
+.workspace .search-shortcuts button {
+  font-size: 12px;
+  padding: 5px 8px;
+  height: auto;
+  min-height: 30px;
+}
+.arlo.editor.workspace.big-controls :is(aside, .library, .workspace-utility) button:not(.ar-icon) {
+  min-height: 42px;
+}
+.arlo.editor.workspace.strong-contrast,
+.carlo-tools.contrast-tools {
+  --quiet: #20273d;
+  --line: #7e869c;
+  --ink: #0b1021;
+}
+.arlo.editor.workspace.strong-contrast :is(aside, .library) :is(input, button, select),
+.contrast-tools :is(button, select, input) {
+  border-color: #848da6;
+}
+.contrast-tools :is(p, small),
+.workspace.strong-contrast :is(aside, .library) small {
+  color: #252e48;
+}
+.arlo.editor.workspace.dark-stage .ar-screen {
+  background: #232635;
+}
+.arlo.editor.workspace.no-effects * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.workspace, .carlo-home, .auth-page, .carlo-tools) * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 620px) {
+  .carlo-tools[open] {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 22px 22px 0 0;
+    max-height: 92dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .carlo-tools :is(.tool-body, .tool-bar, header, footer) {
+    padding: 12px 15px;
+  }
+  .carlo-tools .tool-index {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .carlo-tools .tool-index button {
+    min-height: 64px;
+  }
+  .carlo-tools .tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .carlo-tools :is(input, select) {
+    font-size: 16px;
+  }
+  .carlo-tools .tool-grid :is(button, label) {
+    padding: 9px 7px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-height: 520px) {
+  .carlo-tools[open] {
+    max-height: 99dvh;
+  }
+  .carlo-tools header small {
+    display: none;
+  }
+  .carlo-tools :is(.tool-bar, header, footer) {
+    padding: 4px 16px;
+  }
+  .carlo-tools h2 {
+    font-size: 16px;
+  }
+}

@@ -126,7 +126,176 @@ async function checkSound() {
   }
   await button(phone, 'Pause').tap()
   assert.equal(writes, before, 'Preview and monitor mute must not alter the saved project')
+  await button(phone, 'More').tap()
+  await button(phone, 'Editing tools').tap()
+  await phone.getByLabel('Tool section').selectOption('Audio mixer')
+  await phone.locator('.tool-track').getByText('Mute', { exact: true }).tap()
+  await phone.locator('.tool-track').getByText('Enable', { exact: true }).waitFor()
+  await phone.locator('dialog.carlo-tools').getByRole('button', { name: 'Undo' }).tap()
+  await phone.locator('.tool-track').getByText('Mute', { exact: true }).waitFor()
   await phone.close()
+}
+async function checkTools(phone: Page) {
+  await button(phone, 'More').tap()
+  await button(phone, 'Editing tools').tap()
+  const tools = phone.getByRole('dialog', { name: 'Editing tools' })
+  await tools.waitFor()
+  const section = tools.getByLabel('Tool section')
+  const labels = await section.locator('option').allTextContents()
+  assert.equal(labels.length, 14)
+  for (const width of [320, 390, 1366]) {
+    await phone.setViewportSize({ width, height: width < 600 ? 750 : 820 })
+    for (const label of labels) {
+      await section.selectOption({ label })
+      const safe = await tools.evaluate((el) => {
+        const area = el.querySelector('.tool-body')!
+        return (
+          area.scrollWidth <= area.clientWidth + 1 &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().bottom <= window.innerHeight + 1
+        )
+      })
+      assert.ok(safe, label + ' overflow at ' + width)
+    }
+  }
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await section.selectOption('Canvas guides')
+  await tools.getByText('Rule of thirds', { exact: true }).tap()
+  assert.equal(await phone.locator('svg.preview-guides line').count(), 4)
+  await section.selectOption('Time & markers')
+  await tools.getByText('Mark playhead', { exact: true }).tap()
+  await tools.getByText('Remove marker here', { exact: true }).waitFor()
+  await tools.getByRole('button', { name: 'Undo', exact: true }).tap()
+  await tools.getByText('Mark playhead', { exact: true }).waitFor()
+  await section.selectOption('Type cleanup')
+  await tools.getByText('All text layers on this canvas').tap()
+  await tools.getByLabel('Find text').fill('Your title')
+  await tools.getByLabel('Replace with').fill('From Lagos')
+  await tools.getByRole('button', { name: 'Replace all', exact: true }).tap()
+  await section.selectOption('Layer navigator')
+  await tools.getByLabel('Search project layers').fill('From Lagos')
+  await tools.locator('.tool-row').filter({ hasText: 'Animated title' }).tap()
+  await phone.waitForSelector('dialog.carlo-tools', { state: 'detached' })
+}
+async function checkDrafts(phone: Page, project: Project) {
+  await button(phone, 'Projects').tap()
+  await phone.locator('.device-info summary').tap()
+  await button(phone, 'Check local media').tap()
+  await phone.getByText('All referenced files are present on this device.').waitFor()
+  const actions = button(phone, 'Actions for ' + project.name)
+  await actions.tap()
+  await button(phone, 'Star on this device').tap()
+  await phone.getByLabel('Filter drafts').selectOption('Starred')
+  await phone.fill('.home-search input', '1080 × 1350 Lagos')
+  await phone.locator('.ch-draft:enabled').waitFor()
+  await button(phone, 'Clear filters').tap()
+  await actions.tap()
+  await button(phone, 'Make a copy').tap()
+  await phone.waitForSelector('.workspace-header')
+  const copy = [...rows.values()].find((item) => item.name === project.name + ' copy')
+  assert.ok(copy && copy.id !== project.id)
+  assert.deepEqual(copy.plan.clips, project.plan.clips)
+  await button(phone, 'Home').tap()
+  await phone.waitForSelector('.ch-presets')
+  await button(phone, 'Custom size').tap()
+  const dimensions = phone.locator('dialog[open]')
+  await dimensions.getByLabel('Lock ratio').check()
+  await dimensions.getByLabel('Width (px)').fill('1280')
+  assert.equal(await dimensions.getByLabel('Height (px)').inputValue(), '720')
+  await button(phone, 'Swap sides').tap()
+  assert.equal(await dimensions.getByLabel('Width (px)').inputValue(), '720')
+  await dimensions.getByLabel('Close', { exact: true }).tap()
+}
+async function checkEditing() {
+  const id = 'batch-actions'
+  const plan = parsePlan({
+    schema: 'arlo.render/1',
+    name: 'Batch tools',
+    width: 720,
+    height: 1280,
+    rate: { num: 30, den: 1 },
+    clips: [
+      {
+        id: 'First',
+        kind: 'text',
+        text: 'Title',
+        start: 0,
+        frames: 150,
+        group: 'test',
+        x: 0.2,
+        color: '#ffffff',
+        keys: [
+          { property: 'opacity', at: 0, value: 0.2 },
+          { property: 'opacity', at: 60, value: 1 },
+        ],
+      },
+      {
+        id: 'Second',
+        kind: 'text',
+        text: 'Heading',
+        start: 0,
+        frames: 150,
+        group: 'test',
+        x: 0.6,
+        color: '#ffffff',
+      },
+      {
+        id: 'Protected',
+        kind: 'text',
+        text: 'Copyright',
+        start: 0,
+        frames: 150,
+        locked: true,
+        color: '#101010',
+      },
+    ],
+    captions: [
+      { text: 'Just a test', start: 0, end: 13 },
+      { text: 'Just a test', start: 14, end: 72 },
+    ],
+  })
+  rows.set(id, { id, name: plan.name, plan, updated_at: new Date().toISOString() })
+  const page = await browser.newPage({ viewport: { width: 1366, height: 820 } })
+  await login(page)
+  await page.locator('.ch-draft').filter({ hasText: plan.name }).click()
+  await page.waitForSelector('.workspace-header')
+  await page.keyboard.press('Control+/')
+  const tools = page.locator('dialog.carlo-tools')
+  const section = tools.getByLabel('Tool section')
+  const action = (name: string) => tools.getByRole('button', { name, exact: true })
+  await section.selectOption('Layer navigator')
+  await tools.locator('.tool-row').filter({ hasText: 'First' }).click()
+  await page.keyboard.press('Control+/')
+  await section.selectOption('Arrange selection')
+  await action('Leftmost center').click()
+  await section.selectOption('Motion tools')
+  await action('Double speed').click()
+  await section.selectOption('Color palette')
+  await action('Fill selection').click()
+  await section.selectOption('Type cleanup')
+  await tools.getByText('All text layers on this canvas').click()
+  await action('Uppercase').click()
+  await tools.getByText('Unlock the affected layers first.').waitFor()
+  await section.selectOption('Caption cleanup')
+  await action('Merge repeated cues').click()
+  await section.selectOption('Time & markers')
+  await action('Add beats').click()
+  await action('Done').click()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('l')
+  await page.keyboard.press('m')
+  await button(page, 'Home').click()
+  await page.waitForSelector('.ch-draft')
+  const saved = rows.get(id)!.plan
+  assert.equal(saved.clips[1].x, 0.2)
+  assert.equal(saved.clips[1].color, '#3654ef')
+  assert.equal(saved.clips[0].keys[1].at, 30)
+  assert.equal(saved.clips[0].text, 'Title')
+  assert.equal(saved.clips[2].color, '#101010')
+  assert.equal(saved.captions.length, 1)
+  assert.equal(saved.captions[0].end, 72)
+  assert.deepEqual(saved.beatMarkers, [0, 15, 45, 60, 75, 90, 105, 120, 135])
+  await page.close()
 }
 async function checkWidths(page: Page, selector: string) {
   for (const width of [320, 375, 390, 768, 1024, 1366]) {
@@ -203,9 +372,11 @@ try {
   await phone.waitForSelector('.workspace-header')
   assert.equal(downloaded, 1, 'Reopening cached media should not download it again')
   await button(phone, 'Home').tap()
+  await checkDrafts(phone, project)
   await button(phone, 'Motion Graphics').tap()
   await button(phone, 'Create project').tap()
   await phone.waitForSelector('.timeline-key-tools')
+  await checkTools(phone)
   await button(phone, 'Hide timeline').tap()
   assert.equal(await phone.locator('.ar-timeline').isVisible(), false)
   await button(phone, 'Show timeline').tap()
@@ -216,6 +387,7 @@ try {
   await search.press('Enter')
   await phone.waitForSelector('.library[aria-label="Media library"]')
   await checkSound()
+  await checkEditing()
   assert.deepEqual(errors, [])
   console.log('Workspace, phone handoff, audio preview, export and 6 responsive header sizes passed.')
 } finally {

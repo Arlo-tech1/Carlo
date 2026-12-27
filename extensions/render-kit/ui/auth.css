@@ -236,3 +236,20 @@
     padding-top: 12px;
   }
 }
+#password-hints {
+  display: grid;
+  gap: 4px;
+  color: var(--quiet);
+}
+#password-hints:not(:empty) {
+  margin: 8px 0 0;
+}
+.auth-page button:focus-visible {
+  outline: 3px solid #3854ec;
+  outline-offset: 3px;
+}
+@media (max-width: 720px) {
+  .auth-page input {
+    font-size: 16px;
+  }
+}

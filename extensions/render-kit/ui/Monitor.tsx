@@ -1,3 +1,4 @@
+import { Guides } from './Guides.tsx'
 import { flushSync } from 'react-dom'
 import { compositionEditorPlan } from './compositions.ts'
 import { CanvasToolbar } from './CanvasToolbar.tsx'
@@ -40,6 +41,9 @@ import type { Plan, Clip, Key } from '../src/plan.ts'
 
 export type Movie = { url: string; peaks: number[]; source: Plan; width: number; height: number }
 type Props = {
+  guides: string[]
+  setGuides: (items: string[]) => void
+  preferences?: string[]
   selectionTools?: ReactNode
   zoom: number
   surfaceKey: string
@@ -73,6 +77,9 @@ type Props = {
   onPlay: (v: boolean) => void
 }
 export function Monitor({
+  guides,
+  setGuides,
+  preferences = [],
   selectionTools,
   zoom,
   surfaceKey,
@@ -106,8 +113,13 @@ export function Monitor({
   motionError,
 }: Props) {
   const [playing, play] = useState(false),
-    [muted, mute] = useState(false),
-    [guides, guide] = useState(false)
+    [muted, mute] = useState(false)
+  const safeAreas =
+    guides.includes('Action safe') && guides.includes('Title safe') && !guides.includes('Hide guides')
+  function toggleSafeAreas() {
+    const list = guides.filter((item) => !['Hide guides', 'Action safe', 'Title safe'].includes(item))
+    setGuides(safeAreas ? list : [...list, 'Action safe', 'Title safe'])
+  }
   const [failure, fail] = useState('')
   const [handleBar, setHandleBar] = useState<HTMLDivElement | null>(null)
 
@@ -147,7 +159,7 @@ export function Monitor({
   )
   const [viewTools, showViewTools] = useState(false)
   useEffect(() => showViewTools(false), [selected])
-  const [draftQuality, setDraftQuality] = useState(false)
+  const [draftQuality, setDraftQuality] = useState(() => preferences.includes('Lightweight preview'))
   const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
   const [before, compare] = useState(false)
   useEffect(() => {
@@ -509,10 +521,12 @@ export function Monitor({
                 <span>Motion paths</span>
               </button>
             )}
-            <IconButton label="Safe areas" active={guides} click={() => guide(!guides)}>
+            <IconButton label="Safe areas" active={safeAreas} click={toggleSafeAreas}>
               <Scan />
             </IconButton>
-            {director && <small className="canvas-tip">Click to select · Drag to move</small>}
+            {director && !preferences.includes('Hide hints') && (
+              <small className="canvas-tip">Click to select · Drag to move</small>
+            )}
           </div>
           {director && activeLayer && !viewTools && !playing && !busy && (
             <CanvasToolbar
@@ -706,6 +720,7 @@ export function Monitor({
                   />
                 )
               )}
+              <Guides items={guides} width={p.width} height={p.height} />
               {director && snapGuides?.x !== undefined && (
                 <i className="center-guide vertical" style={{ left: snapGuides.x * 100 + '%' }} />
               )}
@@ -750,7 +765,6 @@ export function Monitor({
                   )}
                 </div>
               )}
-              {guides && <div className="ar-guides" />}
             </div>
           ) : (
             <div className="ar-empty">
@@ -763,7 +777,8 @@ export function Monitor({
         {failure && <span role="alert">{failure}</span>}
         <div className="ar-transport">
           <div className="ar-code">
-            {clock(frame, p.rate)} <span>/ {clock(count, p.rate)}</span>
+            {preferences.includes('Frame numbers') ? '#' + frame : clock(frame, p.rate)}{' '}
+            <span>/ {clock(count, p.rate)}</span>
           </div>
           <div>
             <IconButton label="Previous frame" click={() => go(frame - 1)} disabled={!frame}>

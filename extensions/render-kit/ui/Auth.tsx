@@ -1,3 +1,4 @@
+import { useOnline } from './preferences.ts'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Eye, EyeOff, ArrowRight } from 'lucide-react'
 import { cloudCurrentUser, cloudSignIn, cloudSignOut, cloudSignUp } from './browserStorage.ts'
@@ -7,6 +8,15 @@ import velocity from './velocity.webp'
 import './auth.css'
 
 export function Auth() {
+  const online = useOnline()
+  const [caps, lock] = useState(false)
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) show(false)
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => document.removeEventListener('visibilitychange', hide)
+  }, [])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [visible, show] = useState(false)
@@ -59,10 +69,17 @@ export function Auth() {
           <p className="auth-intro">
             {creating ? 'Save your work and edit across devices.' : 'Sign in to your Carlo workspace.'}
           </p>
+          {!online && (
+            <p className="auth-error" role="status">
+              You’re offline. Reconnect to sign in. Your entries will stay here.
+            </p>
+          )}
           <form
+            aria-busy={loading || busy}
             onSubmit={async (event) => {
               event.preventDefault()
-              if (busy || loading) return
+              if (busy || loading || !online) return
+              show(false)
               setBusy(true)
               report('')
               setNotice('')
@@ -96,7 +113,14 @@ export function Auth() {
               spellCheck={false}
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              name="email"
+              enterKeyHint="next"
+              inputMode="email"
+              onChange={(e) => {
+                setEmail(e.target.value.trim())
+                report('')
+                setNotice('')
+              }}
               placeholder="you@example.com"
               disabled={busy || loading}
             />
@@ -109,7 +133,17 @@ export function Auth() {
                 minLength={creating ? 8 : undefined}
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                name="password"
+                enterKeyHint="go"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="password-hints"
+                onKeyUp={(e) => lock(e.getModifierState('CapsLock'))}
+                onBlur={() => lock(false)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  report('')
+                }}
                 placeholder={creating ? 'At least 8 characters' : 'Enter your password'}
                 disabled={busy || loading}
               />
@@ -117,10 +151,26 @@ export function Auth() {
                 type="button"
                 aria-label={visible ? 'Hide password' : 'Show password'}
                 aria-pressed={visible}
+                disabled={loading || busy}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => show(!visible)}
               >
                 {visible ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
+            </div>
+            <div id="password-hints" role="status">
+              {caps && <small>Caps Lock is on</small>}
+              {creating && (
+                <small>
+                  {password.length < 8
+                    ? 8 -
+                      password.length +
+                      ' more character' +
+                      (password.length === 7 ? '' : 's') +
+                      ' required'
+                    : '✓ Minimum length met'}
+                </small>
+              )}
             </div>
             {error && (
               <p className="auth-error" role="alert">
@@ -132,7 +182,7 @@ export function Auth() {
                 {notice}
               </p>
             )}
-            <button className="auth-submit" disabled={busy || loading} type="submit">
+            <button className="auth-submit" disabled={busy || loading || !online} type="submit">
               {loading
                 ? 'Opening workspace…'
                 : busy
@@ -149,6 +199,9 @@ export function Auth() {
             disabled={busy || loading}
             onClick={() => {
               setCreating(!creating)
+              requestAnimationFrame(() =>
+                document.getElementById(email ? 'login-password' : 'login-email')?.focus(),
+              )
               show(false)
               setPassword('')
               report('')

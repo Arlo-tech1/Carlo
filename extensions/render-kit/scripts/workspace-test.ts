@@ -5,7 +5,9 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import type { Page } from 'playwright-core'
 import { realpathSync } from 'node:fs'
+import { parsePlan } from '../src/plan.ts'
 import type { Plan } from '../src/plan.ts'
+import { fixture } from '../ui/scenery.ts'
 
 const url = 'http://127.0.0.1:4287'
 process.env.VITE_SUPABASE_URL = url + '/mock'
@@ -55,7 +57,7 @@ async function login(page: Page) {
       return route.fulfill({
         status: media.has(key) ? 200 : 404,
         body: media.get(key),
-        contentType: 'image/webp',
+        contentType: key.endsWith('.wav') ? 'audio/wav' : 'image/webp',
       })
     }
     return route.fulfill({ status: 404 })
@@ -65,6 +67,66 @@ async function login(page: Page) {
   await page.fill('#login-password', 'local-only')
   await button(page, 'Sign in').click()
   await page.waitForSelector('.ch-presets')
+}
+async function checkSound() {
+  const src = 'media-soundcheck.wav'
+  const id = 'soundcheck'
+  const plan = parsePlan({
+    schema: 'arlo.render/1',
+    name: 'Phone audio',
+    width: 320,
+    height: 180,
+    rate: { num: 24, den: 1 },
+    clips: [{ id: 'Track', kind: 'audio', src, start: 0, frames: 240 }],
+  })
+  rows.set(id, { id, name: plan.name, plan, updated_at: new Date().toISOString() })
+  media.set(user.id + '/' + id + '/' + src, Buffer.from(await (await fixture('chimes.wav')).arrayBuffer()))
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const before = writes
+  await login(phone)
+  await phone.locator('.ch-draft').filter({ hasText: plan.name }).tap()
+  await phone.waitForSelector('.workspace-header')
+  assert.equal(await phone.locator('.ar-notice').count(), 0, 'Synced tracks need no local backup reminder')
+
+  // Reproduce a phone refusing individual play() requests. Measure the actual preview mix.
+  const peak = await phone.evaluateHandle(() => {
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (!this.muted) return Promise.reject(new DOMException('Blocked', 'NotAllowedError'))
+      return play.call(this)
+    }
+    let analyser: AnalyserNode | undefined
+    AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
+      apply(connect, node: AudioNode, args) {
+        if (args[0] instanceof AudioDestinationNode && node.context instanceof AudioContext) {
+          analyser = node.context.createAnalyser()
+          Reflect.apply(connect, node, [analyser])
+        }
+        return Reflect.apply(connect, node, args)
+      },
+    })
+    const samples = new Float32Array(2048)
+    return () => {
+      analyser?.getFloatTimeDomainData(samples)
+      return Math.max(...samples)
+    }
+  })
+  for (const action of ['Play', 'Mute preview', 'Unmute preview', 'Pause', 'Play']) {
+    await button(phone, action).tap()
+    const audible = action === 'Play' || action === 'Unmute preview'
+    await phone.waitForFunction(
+      ({ read, audible }) => (audible ? read() > 0.01 : read() === 0),
+      { read: peak, audible },
+      { timeout: 4000 },
+    )
+  }
+  await button(phone, 'Pause').tap()
+  assert.equal(writes, before, 'Preview and monitor mute must not alter the saved project')
+  await phone.close()
 }
 async function checkWidths(page: Page, selector: string) {
   for (const width of [320, 375, 390, 768, 1024, 1366]) {
@@ -153,8 +215,9 @@ try {
   await search.fill('upload')
   await search.press('Enter')
   await phone.waitForSelector('.library[aria-label="Media library"]')
+  await checkSound()
   assert.deepEqual(errors, [])
-  console.log('Workspace, phone handoff, export and 6 responsive header sizes passed.')
+  console.log('Workspace, phone handoff, audio preview, export and 6 responsive header sizes passed.')
 } finally {
   await browser.close()
   await server.close()

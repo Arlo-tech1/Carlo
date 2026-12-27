@@ -17,7 +17,7 @@ function database() {
     open.onerror = () => reject(open.error)
   }))
 }
-async function store<T>(key: string, value?: T) {
+async function record<T>(key: string, value?: T) {
   const db = await database()
   return new Promise<T | undefined>((resolve, reject) => {
     const t = db.transaction('files', value === undefined ? 'readonly' : 'readwrite')
@@ -26,6 +26,32 @@ async function store<T>(key: string, value?: T) {
     t.oncomplete = () => resolve(req.result as T | undefined)
     t.onabort = () => reject(t.error)
   })
+}
+// Some WebKit private stores reject Blob writes. Keep the same asset key and MIME
+// type, and limit the fallback allocation on memory-constrained devices.
+type StoredBytes = { carloBytes: ArrayBuffer; type: string }
+async function store<T>(key: string, value?: T) {
+  if (!key.startsWith('asset/')) return record<T>(key, value)
+  try {
+    const result = await record<T | StoredBytes>(key, value)
+    if (
+      result &&
+      typeof result === 'object' &&
+      'carloBytes' in result &&
+      result.carloBytes instanceof ArrayBuffer
+    )
+      return new Blob([result.carloBytes], { type: result.type }) as T
+    return result as T | undefined
+  } catch (cause) {
+    if (
+      !(value instanceof Blob) ||
+      value.size > 32 * 1024 * 1024 ||
+      (cause instanceof DOMException && cause.name === 'QuotaExceededError')
+    )
+      throw cause
+    await record<StoredBytes>(key, { carloBytes: await value.arrayBuffer(), type: value.type })
+    return undefined
+  }
 }
 type DraftDetails = { updatedAt?: number; thumbnail?: string }
 export type Draft = DraftDetails & { id: string; plan: Plan; cloud?: boolean; syncing?: boolean }
@@ -133,9 +159,13 @@ export async function address(src: string) {
     if (pending.get(src) === request) pending.delete(src)
   }
 }
+export async function mediaFile(src: string) {
+  const file = fixtures.has(src) ? await fixture(src) : await store<Blob>('asset/' + src)
+  if (!file) throw Error('Missing media. Open this project in the original browser.')
+  return file
+}
 async function loadSource(src: string) {
-  const f = fixtures.has(src) ? await fixture(src) : await store<File>('asset/' + src)
-  if (!f) throw Error('Missing media. Open this project in the original browser.')
+  const f = await mediaFile(src)
   if (!addresses.has(src)) addresses.set(src, URL.createObjectURL(f))
   return addresses.get(src)!
 }

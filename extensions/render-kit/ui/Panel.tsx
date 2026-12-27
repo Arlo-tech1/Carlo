@@ -425,6 +425,7 @@ export function Panel({
   const [saveMessage, saveStatus] = useState(
     synced ? 'Synced' : browserBuild ? 'On this device' : 'Local project',
   )
+  const [cloudSaved, setCloudSaved] = useState(!!synced)
   const [upload, showUpload] = useState('')
   const [persistedPlan, markPersisted] = useState(initial)
   const saved =
@@ -464,6 +465,7 @@ export function Panel({
             progress: (file, total) =>
               showUpload('Uploading file ' + file + ' of ' + total + ' · Keep Carlo open'),
           }).finally(() => showUpload(''))
+          setCloudSaved(uploaded)
           markPersisted(plan)
           setLastSaved(new Date())
           if (plan === latest.current) {
@@ -487,6 +489,7 @@ export function Panel({
         if (plan === latest.current) saveStatus(manual ? 'Version saved' : 'Autosaved')
       })
       .catch((e) => {
+        setCloudSaved(false)
         saveStatus('Save failed')
         error(String(e))
       })
@@ -2207,7 +2210,9 @@ export function Panel({
               </button>
             </div>
           )}
-          {director && projectId && <BackupNotice plan={p} projectId={projectId} error={error} />}
+          {director && projectId && !cloudSaved && !active && !output && (
+            <BackupNotice plan={p} projectId={projectId} error={error} />
+          )}
           {active ? (
             <div className="ar-status" aria-live="polite">
               <div className="ar-row">

@@ -1,11 +1,21 @@
 import { applyGrade } from '../src/color.ts'
-import { evaluator, seconds, clamp, range } from '../src/plan.ts'
+import { compositionClips, evaluator, seconds, clamp, range } from '../src/plan.ts'
 import type { Plan, Layer, Settings } from '../src/plan.ts'
 import { draw, drawCue } from '../src/graphics.ts'
-import { address, loadFont } from './browserStorage.ts'
+import { address, loadFont, mediaFile } from './browserStorage.ts'
 
 type Source = HTMLVideoElement | HTMLImageElement | HTMLAudioElement
-type Entry = { src: string; media: Source; gain?: GainNode; pan?: StereoPannerNode }
+type Entry = {
+  src: string
+  media: Source
+  gain?: GainNode
+  pan?: StereoPannerNode
+  stream?: MediaElementAudioSourceNode
+}
+const pcmBudget = 64 * 1024 * 1024
+const bufferBytes = (buffer: AudioBuffer) =>
+  buffer.length * buffer.numberOfChannels * Float32Array.BYTES_PER_ELEMENT
+
 export class Director {
   before = false
   private graded = new WeakMap<
@@ -52,6 +62,10 @@ export class Director {
   private route?: MediaStreamAudioDestinationNode
   private pool = new Map<string, Entry>()
   private live = new Set<HTMLMediaElement>()
+  private buffers = new Map<string, AudioBuffer | null>()
+  private voices = new Map<HTMLMediaElement, AudioBufferSourceNode>()
+  private playback = 0
+  private recordingError?: (error: Error) => void
   private active = false
   private schedule = 0
   private revision = 0
@@ -133,6 +147,8 @@ export class Director {
   private async prepare(p: Plan, n: number) {
     this.pause()
     const revision = ++this.revision
+    const sources = new Set(p.clips.map((clip) => clip.src))
+    for (const src of this.buffers.keys()) if (!sources.has(src)) this.buffers.delete(src)
     this.plan = p
     this.evaluate = evaluator(p)
     this.onError('')
@@ -152,9 +168,7 @@ export class Director {
           const url = await address(c.src)
           if (this.obsolete || revision !== this.revision) return
           const media =
-            c.kind === 'image'
-              ? new Image()
-              : document.createElement(c.kind === 'video' ? 'video' : 'audio')
+            c.kind === 'image' ? new Image() : document.createElement(c.kind === 'video' ? 'video' : 'audio')
           if (media instanceof HTMLImageElement) {
             media.src = url
             await media.decode()
@@ -191,10 +205,11 @@ export class Director {
     }
   }
   private release(e: Entry) {
+    e.stream?.disconnect()
     e.gain?.disconnect()
     e.pan?.disconnect()
     if (e.media instanceof HTMLMediaElement) {
-      e.media.pause()
+      this.stopMedia(e.media)
       e.media.onseeked = null
       e.media.removeAttribute('src')
       e.media.load()
@@ -205,9 +220,60 @@ export class Director {
     this.pause()
     for (const v of this.pool.values()) this.release(v)
     this.pool.clear()
+    this.buffers.clear()
     void this.ctx?.close()
   }
+  // A phone can allow the Play tap but reject later unmuted media.play() calls.
+  // Mix ordinary tracks in the user-started AudioContext, prioritizing separate soundtracks.
+  // Keep large and speed-adjusted sources streaming to bound memory and preserve pitch.
+  private async prepareBuffers(ctx: AudioContext, plan: Plan, playback: number) {
+    let remaining = pcmBudget
+    for (const buffer of this.buffers.values()) if (buffer) remaining -= bufferBytes(buffer)
+    const clips = compositionClips(plan)
+      .filter((c) => !c.mute && c.speed === 1 && (c.kind === 'audio' || c.kind === 'video'))
+      .sort((a, b) => Number(a.kind === 'video') - Number(b.kind === 'video'))
+    for (const clip of clips) {
+      const media = this.pool.get(clip.id)?.media
+      const src = clip.src
+      if (!src || this.buffers.has(src) || !(media instanceof HTMLMediaElement)) continue
+      const estimate = media.duration * ctx.sampleRate * 2 * Float32Array.BYTES_PER_ELEMENT
+      if (!Number.isFinite(estimate) || estimate > remaining) continue
+      let buffer: AudioBuffer | null = null
+      try {
+        const file = await mediaFile(src)
+        if (playback !== this.playback) return
+        if (file.size <= 32 * 1024 * 1024) {
+          const decoded = await ctx.decodeAudioData(await file.arrayBuffer())
+          if (bufferBytes(decoded) <= remaining) {
+            buffer = decoded
+            remaining -= bufferBytes(buffer)
+          }
+        }
+      } catch {
+        // Some video containers play natively but cannot be decoded by Web Audio.
+      }
+      if (playback !== this.playback) return
+      this.buffers.set(src, buffer)
+    }
+  }
+  private stopMedia(media: HTMLMediaElement) {
+    const voice = this.voices.get(media)
+    if (voice) {
+      voice.stop()
+      voice.disconnect()
+      this.voices.delete(media)
+    }
+    media.pause()
+  }
   private async sound() {
+    const playback = this.playback
+    // Select media playback on iOS and resume inside the initiating gesture, before any I/O.
+    try {
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+      if (session && session.type !== 'playback') session.type = 'playback'
+    } catch {
+      // The Audio Session API is optional.
+    }
     if (!this.ctx) {
       this.ctx = new AudioContext()
       this.master = this.ctx.createGain()
@@ -215,20 +281,46 @@ export class Director {
       this.mute(this.muted)
       this.route = this.ctx.createMediaStreamDestination()
     }
-    const resume = this.ctx.resume()
+    const ctx = this.ctx
+    let timeout: number | undefined
+    try {
+      await Promise.race([
+        ctx.resume(),
+        new Promise<never>((_, reject) => {
+          timeout = window.setTimeout(
+            () => reject(Error('Audio is paused by your browser. Tap Play to retry.')),
+            5000,
+          )
+        }),
+      ])
+    } finally {
+      clearTimeout(timeout)
+    }
     await this.ready
     if (this.failure) throw Error(this.failure)
-    if (this.obsolete) throw Error('Editor closed')
-    for (const e of this.pool.values())
-      if (!e.gain && e.media instanceof HTMLMediaElement) {
-        const src = this.ctx.createMediaElementSource(e.media)
-        e.gain = this.ctx.createGain()
-        e.pan = this.ctx.createStereoPanner()
-        src.connect(e.gain).connect(e.pan)
+    if (this.obsolete || !this.plan || playback !== this.playback) return
+    await this.prepareBuffers(ctx, this.plan, playback)
+    if (playback !== this.playback) return
+    for (const c of compositionClips(this.plan)) {
+      const e = this.pool.get(c.id)
+      if (!e || !(e.media instanceof HTMLMediaElement) || c.mute) continue
+      if (!e.gain) {
+        e.gain = ctx.createGain()
+        e.pan = ctx.createStereoPanner()
+        e.gain.connect(e.pan)
         e.pan.connect(this.master!)
         e.pan.connect(this.route!)
       }
-    await resume
+      if (!e.stream && (c.speed !== 1 || !this.buffers.get(e.src))) {
+        e.stream = ctx.createMediaElementSource(e.media)
+        e.stream.connect(e.gain)
+      }
+    }
+  }
+  private playbackFailed(error: Error) {
+    this.pause()
+    this.onError(error.message)
+    this.recordingError?.(error)
   }
   private sync(l: Layer, p: Plan, seen: Set<HTMLMediaElement>) {
     const c = l.clip,
@@ -244,11 +336,26 @@ export class Director {
       entry.pan!.pan.value = c.pan
     }
     seen.add(m)
+    const buffer = c.speed === 1 ? this.buffers.get(entry.src) : null
+    const starting = this.active && !this.live.has(m)
+    if (starting && buffer && !c.mute && t < buffer.duration) {
+      const voice = this.ctx!.createBufferSource()
+      voice.buffer = buffer
+      voice.connect(entry.gain!)
+      voice.start(0, t, Math.min(buffer.duration - t, seconds(c.frames + c.head - l.at, p.rate)))
+      this.voices.set(m, voice)
+    }
+    if (m instanceof HTMLAudioElement && (buffer || c.mute)) return
     if (Math.abs(m.currentTime - t) > (this.active && this.live.has(m) ? 0.12 : 0.001)) m.currentTime = t
-    if (this.active && !this.live.has(m)) {
+    if (starting) {
+      const playback = this.playback
+      m.muted = c.mute || !!buffer
       m.playbackRate = c.speed
       void m.play().catch((e) => {
-        if (e.name !== 'AbortError') this.onError(e.message)
+        if (playback !== this.playback || !this.live.has(m)) return
+        this.playbackFailed(
+          e.name === 'NotAllowedError' ? Error('Playback blocked. Tap Play to try again.') : e,
+        )
       })
     }
     return m instanceof HTMLVideoElement ? m : undefined
@@ -313,12 +420,13 @@ export class Director {
     }
     drawCue(ctx, p, cue, n)
     ctx.restore()
-    for (const m of this.live) if (!seen.has(m)) m.pause()
+    for (const m of this.live) if (!seen.has(m)) this.stopMedia(m)
     this.live = this.active ? seen : new Set()
   }
   pause() {
+    this.playback++
     cancelAnimationFrame(this.schedule)
-    for (const m of this.live) m.pause()
+    for (const m of this.live) this.stopMedia(m)
     this.live.clear()
     this.active = false
     this.onState(false)
@@ -333,16 +441,22 @@ export class Director {
     this.pause()
     if (!this.plan) return
     const fps = this.plan.rate.num / this.plan.rate.den
-    const revision = this.revision
+    const playback = this.playback
     await this.sound()
-    if (revision !== this.revision || this.obsolete) return
+    if (playback !== this.playback || this.obsolete) return
+    this.onError('')
     this.active = true
     this.onState(true)
-    const started = performance.now()
+    const ctx = this.ctx!
+    const started = ctx.currentTime
     let previous = -1
     const tick = () => {
       if (!this.active) return
-      const n = from + Math.floor(((performance.now() - started) * fps) / 1000)
+      if (ctx.state !== 'running') {
+        this.playbackFailed(Error('Audio interrupted. Tap Play to resume.'))
+        return
+      }
+      const n = from + Math.floor((ctx.currentTime - started) * fps)
       if (n >= to) {
         this.pause()
         this.onFrame(to - 1)
@@ -482,10 +596,16 @@ export class Director {
           else fail(Error('No video frames recorded.'))
         }
         recorder.start(500)
-        void this.play(s.from, s.to, canvas, finish, progress).catch(fail)
+        const failed = (error: Error) => {
+          finish()
+          fail(error)
+        }
+        this.recordingError = failed
+        void this.play(s.from, s.to, canvas, finish, progress).catch(failed)
       })
     } finally {
       this.pause()
+      this.recordingError = undefined
       for (const track of stream.getTracks()) track.stop()
     }
   }

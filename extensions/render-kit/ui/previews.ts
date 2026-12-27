@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { PreviewQueue } from './previewQueue.ts'
 import { address, browserBuild } from './browserStorage.ts'
 import type { Plan, Clip } from '../src/plan.ts'
 import { seconds } from '../src/plan.ts'
@@ -13,7 +14,13 @@ export type Preview = {
 }
 export type Previews = Map<string, Preview>
 
-async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Preview) => void) {
+async function decode(
+  src: string,
+  c: Clip,
+  signal: AbortSignal,
+  queue: PreviewQueue,
+  update: (v: Preview) => void,
+) {
   const url = browserBuild ? await address(src) : './source/' + encodeURIComponent(src)
   if (signal.aborted) return
   if (c.kind === 'image') {
@@ -30,8 +37,10 @@ async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Pre
     if (!res.ok || Number(res.headers.get('content-length')) > 32000000) return
     const buffer = await res.arrayBuffer()
     if (buffer.byteLength > 32000000 || signal.aborted) return
+    await queue.checkpoint(signal)
     const ctx = new OfflineAudioContext(1, 1, 16000)
     const audio = await ctx.decodeAudioData(buffer)
+    await queue.checkpoint(signal)
     const samples = audio.getChannelData(0)
     const peaks = new Array<number>(Math.min(1800, samples.length)).fill(0)
     let max = 0
@@ -78,10 +87,11 @@ async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Pre
     if (!Number.isFinite(v.duration) || v.duration <= 0) return
     const count = Math.min(12, Math.ceil(v.duration * 2))
     for (let i = 0; i < count; i++) {
-      if (signal.aborted) return
+      await queue.checkpoint(signal)
       const seek = wait('seeked')
       v.currentTime = ((i + 0.35) * v.duration) / count
       await seek
+      await queue.checkpoint(signal)
       ctx.drawImage(v, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height)
       strip.push(canvas.toDataURL('image/jpeg', 0.74))
       if (!i || i === count - 1)
@@ -98,7 +108,9 @@ async function decode(src: string, c: Clip, signal: AbortSignal, update: (v: Pre
     v.load()
   }
 }
-export function usePreviews(p: Plan) {
+export function usePreviews(p: Plan, busy: boolean) {
+  const [queue] = useState(() => new PreviewQueue())
+  useLayoutEffect(() => queue.pause(busy), [queue, busy])
   const [data, set] = useState<Previews>(() => new Map())
   const [tasks] = useState(() => new Map<string, AbortController>())
   useEffect(
@@ -125,13 +137,16 @@ export function usePreviews(p: Plan) {
       if (!key || tasks.has(key)) continue
       const ctl = new AbortController()
       tasks.set(key, ctl)
-      void decode(key, c, ctl.signal, (v) => {
-        if (!ctl.signal.aborted) set((old) => new Map(old).set(key, v))
-      }).catch(() => {
+      const run = () =>
+        decode(key, c, ctl.signal, queue, (v) => {
+          if (!ctl.signal.aborted) set((old) => new Map(old).set(key, v))
+        })
+      const job = c.kind === 'video' ? queue.enqueue(ctl.signal, run) : run()
+      void job.catch(() => {
         /* A codec unsupported by the browser may still work in the local renderer. */
       })
     }
-  }, [tasks, p.clips])
+  }, [tasks, p.clips, queue])
   return data
 }
 export function time(n: number, p: Plan) {

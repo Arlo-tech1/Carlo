@@ -1,9 +1,10 @@
+import { useFramePreview } from './useFramePreview.ts'
 import { Lock, LockOpen, Group, Ungroup, SquareDashedMousePointer } from 'lucide-react'
 import { moveClips, selectedSet } from './cut.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { Clip, Plan, Cue, Key, Property } from '../src/plan.ts'
-import { duration, clamp, parsePlan, seconds, channels } from '../src/plan.ts'
+import { duration, clamp, parsePlan, seconds, channels, cueAt } from '../src/plan.ts'
 import { clock } from '../src/subtitles.ts'
 import {
   Film,
@@ -116,7 +117,7 @@ export function Tracks({
   extracting,
   insert,
 }: Props) {
-  const count = duration(p),
+  const count = useMemo(() => duration(p), [p]),
     fps = p.rate.num / p.rate.den
   const layout = useMemo(() => {
     const clips = p.clips.filter((c) =>
@@ -198,6 +199,7 @@ export function Tracks({
     return clamp((x - box.left) / box.width)
   }
   const seek = (x: number) => go(Math.floor(count * fraction(x)))
+  const scrubPaint = useFramePreview()
   const scrub = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.button === 0) {
@@ -206,8 +208,17 @@ export function Tracks({
       }
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      if (!pinch.current && e.currentTarget.hasPointerCapture(e.pointerId))
+        scrubPaint.schedule(() => {
+          if (!pinch.current) seek(e.clientX)
+        })
+    },
+    onPointerUp: (e: PointerEvent<HTMLDivElement>) => {
+      scrubPaint.cancel()
       if (!pinch.current && e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX)
     },
+    onPointerCancel: scrubPaint.cancel,
+    onLostPointerCapture: scrubPaint.cancel,
   }
   const px = viewport * ratio
   const approx = ((count / fps) * 78) / px
@@ -372,128 +383,310 @@ export function Tracks({
     })
   }
   const guide = drop ?? ghost?.guide
-  const block = (c: Clip, row: Lane, i: number) => {
-    const v = ghost?.moved?.get(c.id) ?? (ghost?.clip?.id === c.id ? ghost.clip : c)
-    const data = previews.get(c.src ?? '')
-    const { poster, strip } = data ?? {}
-    const total = c.head + c.frames + c.tail
-    const images = strip?.length ? strip : poster ? [poster] : []
-
-    const wave = data?.peaks ?? (c.kind === 'audio' ? peaks : undefined)
-    const muted = c.kind === 'audio' ? c.mute : c.hidden
-    const lead = row.items[i + 1]
-    const limit = lead && lead.start < c.start + c.frames ? lead.start - c.start : Infinity
-    const short = limit < v.frames && ghost?.clip?.id !== c.id
-    const visible = short ? limit : v.frames
-    const length = Math.min(40, Math.max(1, Math.ceil(((visible / count) * px) / 82)))
-    return (
-      <Fragment key={c.id}>
-        <div
-          data-clip-id={c.id}
-          tabIndex={0}
-          role="button"
-          aria-label={'Edit ' + c.id}
-          aria-pressed={!activeCue && picked.includes(c)}
-          className={[
-            'edit-block',
-            c.kind,
-            c.kind === 'video' ? 'ar-shot' : '',
-            c.locked ? 'locked' : '',
-            c.group ? 'grouped' : '',
-            muted ? 'dim' : '',
-            !activeCue && picked.includes(c) ? 'selected' : '',
-            v !== c ? 'moving' : '',
-            short ? 'joined' : '',
-          ].join(' ')}
-          title={c.id + ' · ' + v.start + '–' + (v.start + v.frames) + ' fr'}
-          style={{ left: percent(v.start), width: percent(visible) }}
-          onPointerDown={(e) => begin(e, c.id, c.start, c.start + c.frames)}
-          onPointerMove={(e) => update(e, c, undefined)}
-          onPointerCancel={cancel}
-          onPointerUp={(e) => update(e, c, undefined, true)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              select(c.id)
-              go(c.start)
-            }
-          }}
-          onDoubleClick={() => {
-            select(c.id)
-            go(c.start)
-          }}
-        >
-          {images.length > 0 && (
-            <div className="strip">
-              {Array.from({ length }, (_, i) => (
-                <img
-                  draggable={false}
-                  alt=""
-                  key={i}
-                  src={
-                    images[
-                      Math.min(
-                        images.length - 1,
-                        Math.floor(((v.head + (visible * i) / length) / total) * images.length),
-                      )
-                    ]
-                  }
-                />
-              ))}
-            </div>
-          )}
-          {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
-          <span className="clip-name">
-            {c.locked ? <Lock /> : c.group ? <Group /> : null}
-            {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : c.scene ? <Group /> : null}
-            {v !== c
-              ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
-              : c.kind === 'text'
-                ? c.text
-                : c.id}
-          </span>
-          {c.transition !== 'cut' && c.head < c.overlap && (
-            <span className="transition-label" title={c.transition}>
-              <Blend />
-            </span>
-          )}
-          <i data-edge="in" title="Trim start" />
-          <i data-edge="out" title={short ? 'Trim end including transition' : 'Trim end'} />
-          <button
-            tabIndex={-1}
-            aria-label={(muted ? 'Enable ' : 'Disable ') + c.id}
-            className="clip-toggle"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => toggleClip(c)}
-          >
-            {c.kind === 'audio' ? muted ? <VolumeX /> : <Volume2 /> : muted ? <EyeOff /> : <Eye />}
-          </button>
-        </div>
-        {!!c.keys.length && visible > 0 && (
-          <TimelineKeyframes
-            clip={c}
-            view={v}
-            visible={selectedClip?.id === c.id ? v.frames : visible}
-            selected={selectedClip?.id === c.id}
-            frame={frame}
-            frameWidth={px / count}
-            beatTargets={snap ? p.beatMarkers : undefined}
-            percent={percent}
-            scroller={scroller}
-            onSeek={(n, keys) => {
-              if (selectedClip?.id !== c.id) select(c.id)
-              if (!keys.some((key) => key.property === keyProperty)) setKeyProperty(keys[0].property)
-              go(n)
-            }}
-            onEdit={(keys) => editKeys(c, keys)}
-            error={error}
-          />
-        )}
-      </Fragment>
-    )
-  }
   function timeReadout(n: number) {
     return clock(n, p.rate).slice(count / fps >= 3600 ? 0 : 3, -1)
   }
+  // The playhead moves on every frame. The lanes only need new markup when
+  // their content or highlights change. Keep actions bound to the current
+  // selection, snap targets and playhead, even when reusing the same markup.
+  const actions = {
+    begin,
+    update,
+    toggleClip,
+    toggleRow,
+    select,
+    go,
+    cue,
+    insert,
+    edit,
+    editKeys,
+    setKeyProperty,
+    error,
+    seek,
+  }
+  const events = useRef(actions)
+  useLayoutEffect(() => {
+    events.current = actions
+  })
+  const [media] = useState(() => window.matchMedia('(max-width: 760px), (pointer: coarse)'))
+  const [compact, setCompact] = useState(media.matches)
+  useEffect(() => {
+    const resize = () => setCompact(media.matches)
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [media])
+  const keyTimes = useMemo(() => {
+    const times = new Set<number>()
+    for (const row of layout)
+      for (const clip of row.items) {
+        if (compact && clip !== selectedClip) continue
+        for (const key of clip.keys) times.add(clip.start + key.at - clip.head)
+      }
+    return times
+  }, [layout, selectedClip, compact])
+  const highlightedFrame = keyTimes.has(frame) ? frame : -1
+  const liveCue = openComposition ? undefined : cueAt(p.captions, frame)
+  const rulerLabels = useMemo(
+    () => (
+      <>
+        {ticks
+          .filter((t) => t === 0 || px * (1 - t / count) > 54)
+          .map((t) => (
+            <span key={t} style={{ left: percent(t) }}>
+              {tickLabel(t, p, step)}
+            </span>
+          ))}
+        {p.beatMarkers
+          ?.filter((n) => n < count && (n / count) * px >= scroll && (n / count) * px <= scroll + viewport)
+          .map((n) => (
+            <i key={n} className="timeline-beat" style={{ left: percent(n) }} aria-hidden="true" />
+          ))}
+      </>
+    ),
+    [ticks, px, count, p, step, scroll, viewport],
+  )
+  const rows = useMemo(() => {
+    const rowCounts = new Map<string, number>()
+    const block = (c: Clip, row: Lane, i: number) => {
+      const v = ghost?.moved?.get(c.id) ?? (ghost?.clip?.id === c.id ? ghost.clip : c)
+      const data = previews.get(c.src ?? '')
+      const { poster, strip } = data ?? {}
+      const total = c.head + c.frames + c.tail
+      const images = strip?.length ? strip : poster ? [poster] : []
+
+      const wave = data?.peaks ?? (c.kind === 'audio' ? peaks : undefined)
+      const muted = c.kind === 'audio' ? c.mute : c.hidden
+      const lead = row.items[i + 1]
+      const limit = lead && lead.start < c.start + c.frames ? lead.start - c.start : Infinity
+      const short = limit < v.frames && ghost?.clip?.id !== c.id
+      const visible = short ? limit : v.frames
+      const length = Math.min(40, Math.max(1, Math.ceil(((visible / count) * px) / 82)))
+      return (
+        <Fragment key={c.id}>
+          <div
+            data-clip-id={c.id}
+            tabIndex={0}
+            role="button"
+            aria-label={'Edit ' + c.id}
+            aria-pressed={!activeCue && picked.includes(c)}
+            className={[
+              'edit-block',
+              c.kind,
+              c.kind === 'video' ? 'ar-shot' : '',
+              c.locked ? 'locked' : '',
+              c.group ? 'grouped' : '',
+              muted ? 'dim' : '',
+              !activeCue && picked.includes(c) ? 'selected' : '',
+              v !== c ? 'moving' : '',
+              short ? 'joined' : '',
+            ].join(' ')}
+            title={c.id + ' · ' + v.start + '–' + (v.start + v.frames) + ' fr'}
+            style={{ left: percent(v.start), width: percent(visible) }}
+            onPointerDown={(e) => events.current.begin(e, c.id, c.start, c.start + c.frames)}
+            onPointerMove={(e) => events.current.update(e, c, undefined)}
+            onPointerCancel={cancel}
+            onPointerUp={(e) => events.current.update(e, c, undefined, true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                events.current.select(c.id)
+                events.current.go(c.start)
+              }
+            }}
+            onDoubleClick={() => {
+              events.current.select(c.id)
+              events.current.go(c.start)
+            }}
+          >
+            {images.length > 0 && (
+              <div className="strip">
+                {Array.from({ length }, (_, i) => (
+                  <img
+                    draggable={false}
+                    alt=""
+                    key={i}
+                    src={
+                      images[
+                        Math.min(
+                          images.length - 1,
+                          Math.floor(((v.head + (visible * i) / length) / total) * images.length),
+                        )
+                      ]
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {wave && <Waveform peaks={wave} begin={v.head / total} end={(v.frames + v.head) / total} />}
+            <span className="clip-name">
+              {c.locked ? <Lock /> : c.group ? <Group /> : null}
+              {c.kind === 'text' ? <Type /> : c.kind === 'audio' ? <Music2 /> : c.scene ? <Group /> : null}
+              {v !== c
+                ? timeReadout(v.start) + ' · ' + seconds(v.frames, p.rate).toFixed(2) + 's'
+                : c.kind === 'text'
+                  ? c.text
+                  : c.id}
+            </span>
+            {c.transition !== 'cut' && c.head < c.overlap && (
+              <span className="transition-label" title={c.transition}>
+                <Blend />
+              </span>
+            )}
+            <i data-edge="in" title="Trim start" />
+            <i data-edge="out" title={short ? 'Trim end including transition' : 'Trim end'} />
+            <button
+              tabIndex={-1}
+              aria-label={(muted ? 'Enable ' : 'Disable ') + c.id}
+              className="clip-toggle"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => events.current.toggleClip(c)}
+            >
+              {c.kind === 'audio' ? muted ? <VolumeX /> : <Volume2 /> : muted ? <EyeOff /> : <Eye />}
+            </button>
+          </div>
+          {!!c.keys.length && visible > 0 && (!compact || selectedClip === c) && (
+            <TimelineKeyframes
+              clip={c}
+              view={v}
+              visible={selectedClip?.id === c.id ? v.frames : visible}
+              selected={selectedClip?.id === c.id}
+              frame={highlightedFrame}
+              frameWidth={px / count}
+              beatTargets={snap ? p.beatMarkers : undefined}
+              percent={percent}
+              scroller={scroller}
+              onSeek={(n, keys) => {
+                if (selectedClip?.id !== c.id) events.current.select(c.id)
+                if (!keys.some((key) => key.property === keyProperty))
+                  events.current.setKeyProperty(keys[0].property)
+                events.current.go(n)
+              }}
+              onEdit={(keys) => events.current.editKeys(c, keys)}
+              error={(message) => events.current.error(message)}
+            />
+          )}
+        </Fragment>
+      )
+    }
+    return layout.map((row) => {
+      const Icon = icons[row.type]
+      const audio = row.type === 'Audio'
+      const off = row.type === 'Captions' ? !p.burn : row.items.every((c) => (audio ? c.mute : c.hidden))
+      const idx = (rowCounts.get(row.type) ?? 0) + 1
+      rowCounts.set(row.type, idx)
+      const label = row.type + (idx === 1 ? '' : ' ' + idx)
+      return (
+        <div key={row.type + idx} className={'time-row row-' + row.type}>
+          <div className="time-label">
+            <Icon />
+            <span>{label}</span>
+            <IconButton
+              label={(off ? 'Enable ' : 'Disable ') + label + ' track'}
+              active={off}
+              click={() => events.current.toggleRow(row)}
+            >
+              {audio ? off ? <VolumeX /> : <Volume2 /> : off ? <EyeOff /> : <Eye />}
+            </IconButton>
+          </div>
+          <div
+            className="lane"
+            onPointerDown={(e) => {
+              if (e.button === 0 && e.target === e.currentTarget) events.current.seek(e.clientX)
+            }}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('application/x-arlo-clip')) {
+                e.preventDefault()
+                setDrop(Math.min(count - 1, Math.floor(count * fraction(e.clientX))))
+              }
+            }}
+            onDragLeave={() => setDrop(undefined)}
+            onDrop={(e) => {
+              const item = p.clips.find((c) => c.id === e.dataTransfer.getData('application/x-arlo-clip'))
+              setDrop(undefined)
+              if (item) {
+                e.preventDefault()
+                events.current.insert(item, Math.min(count - 1, Math.floor(count * fraction(e.clientX))))
+              }
+            }}
+          >
+            {row.type === 'Visual' &&
+              row.items.map((c, j) => {
+                const prev = row.items[j - 1],
+                  left = prev ? prev.start + prev.frames : 0
+                if (((c.start - left) * px) / count < 28) return null
+                return (
+                  <button
+                    className="close-gap"
+                    key={'gap' + j}
+                    aria-label={'Close gap before ' + c.id}
+                    title={`Move ${row.items.length - j} visual clip(s) left by ${c.start - left} frames. Audio and captions stay in place.`}
+                    style={{ left: percent((left + c.start) / 2) }}
+                    onClick={() => {
+                      try {
+                        const result = parsePlan(closeGap(p, row, j))
+                        events.current.edit({ clips: result.clips })
+                        events.current.select(c.id)
+                        events.current.go(left)
+                      } catch {
+                        events.current.error('This gap is needed to keep the final caption on the timeline.')
+                      }
+                    }}
+                  >
+                    <BetweenHorizontalStart />
+                  </button>
+                )
+              })}
+            {row.items.map((c, j) => block(c, row, j))}
+            {row.type === 'Captions' &&
+              p.captions.map((a, j) => {
+                const v = ghost?.index === j ? ghost.cue! : a
+                return (
+                  <div
+                    key={j}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={'Edit caption ' + (j + 1)}
+                    aria-pressed={cueIndex === j}
+                    className={'cue-block' + (off ? ' dim' : '') + (a === liveCue ? ' cue-live' : '')}
+                    style={{ left: percent(v.start), width: percent(v.end - v.start) }}
+                    onPointerDown={(e) => events.current.begin(e, cueId(j), a.start, a.end, j)}
+                    onPointerMove={(e) => events.current.update(e, undefined, j)}
+                    onPointerUp={(e) => events.current.update(e, undefined, j, true)}
+                    onPointerCancel={cancel}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        events.current.go(a.start)
+                        events.current.cue(j)
+                      }
+                    }}
+                  >
+                    <i data-edge="in" title="Caption start" />
+                    <span>{a.text}</span>
+                    <i data-edge="out" title="Caption end" />
+                  </div>
+                )
+              })}
+          </div>
+        </div>
+      )
+    })
+  }, [
+    layout,
+    p,
+    px,
+    count,
+    picked,
+    selectedClip,
+    activeCue,
+    cueIndex,
+    liveCue,
+    highlightedFrame,
+    keyProperty,
+    previews,
+    peaks,
+    ghost,
+    snap,
+    compact,
+  ])
   return (
     <div className="ar-timeline" style={height ? { height } : undefined}>
       <div
@@ -720,132 +913,12 @@ export function Tracks({
               {...scrub}
               style={{ backgroundSize: (px * spacing) / count / 5 + 'px 6px' }}
             >
-              {ticks
-                .filter((t) => t === 0 || px * (1 - t / count) > 54)
-                .map((t) => (
-                  <span key={t} style={{ left: percent(t) }}>
-                    {tickLabel(t, p, step)}
-                  </span>
-                ))}
-              {p.beatMarkers
-                ?.filter(
-                  (n) => n < count && (n / count) * px >= scroll && (n / count) * px <= scroll + viewport,
-                )
-                .map((n) => (
-                  <i key={n} className="timeline-beat" style={{ left: percent(n) }} aria-hidden="true" />
-                ))}
+              {rulerLabels}
               <div className="needle-head" style={{ left: percent(frame) }} />
             </div>
           </div>
           <div className="lane-stack">
-            {layout.map((row, i) => {
-              const Icon = icons[row.type]
-              const audio = row.type === 'Audio'
-              const off =
-                row.type === 'Captions' ? !p.burn : row.items.every((c) => (audio ? c.mute : c.hidden))
-              const idx = layout.slice(0, i).filter((l) => l.type === row.type).length + 1
-              const label = row.type + (idx === 1 ? '' : ' ' + idx)
-              return (
-                <div key={row.type + idx} className={'time-row row-' + row.type}>
-                  <div className="time-label">
-                    <Icon />
-                    <span>{label}</span>
-                    <IconButton
-                      label={(off ? 'Enable ' : 'Disable ') + label + ' track'}
-                      active={off}
-                      click={() => toggleRow(row)}
-                    >
-                      {audio ? off ? <VolumeX /> : <Volume2 /> : off ? <EyeOff /> : <Eye />}
-                    </IconButton>
-                  </div>
-                  <div
-                    className="lane"
-                    onPointerDown={(e) => {
-                      if (e.button === 0 && e.target === e.currentTarget) seek(e.clientX)
-                    }}
-                    onDragOver={(e) => {
-                      if (e.dataTransfer.types.includes('application/x-arlo-clip')) {
-                        e.preventDefault()
-                        setDrop(Math.min(count - 1, Math.floor(count * fraction(e.clientX))))
-                      }
-                    }}
-                    onDragLeave={() => setDrop(undefined)}
-                    onDrop={(e) => {
-                      const item = p.clips.find(
-                        (c) => c.id === e.dataTransfer.getData('application/x-arlo-clip'),
-                      )
-                      setDrop(undefined)
-                      if (item) {
-                        e.preventDefault()
-                        insert(item, Math.min(count - 1, Math.floor(count * fraction(e.clientX))))
-                      }
-                    }}
-                  >
-                    {row.type === 'Visual' &&
-                      row.items.map((c, j) => {
-                        const prev = row.items[j - 1],
-                          left = prev ? prev.start + prev.frames : 0
-                        if (((c.start - left) * px) / count < 28) return null
-                        return (
-                          <button
-                            className="close-gap"
-                            key={'gap' + j}
-                            aria-label={'Close gap before ' + c.id}
-                            title={`Move ${row.items.length - j} visual clip(s) left by ${c.start - left} frames. Audio and captions stay in place.`}
-                            style={{ left: percent((left + c.start) / 2) }}
-                            onClick={() => {
-                              try {
-                                const result = parsePlan(closeGap(p, row, j))
-                                edit({ clips: result.clips })
-                                select(c.id)
-                                go(left)
-                              } catch {
-                                error('This gap is needed to keep the final caption on the timeline.')
-                              }
-                            }}
-                          >
-                            <BetweenHorizontalStart />
-                          </button>
-                        )
-                      })}
-                    {row.items.map((c, j) => block(c, row, j))}
-                    {row.type === 'Captions' &&
-                      p.captions.map((a, j) => {
-                        const v = ghost?.index === j ? ghost.cue! : a
-                        return (
-                          <div
-                            key={j}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={'Edit caption ' + (j + 1)}
-                            aria-pressed={cueIndex === j}
-                            className={
-                              'cue-block' +
-                              (off ? ' dim' : '') +
-                              (frame >= a.start && frame < a.end ? ' cue-live' : '')
-                            }
-                            style={{ left: percent(v.start), width: percent(v.end - v.start) }}
-                            onPointerDown={(e) => begin(e, cueId(j), a.start, a.end, j)}
-                            onPointerMove={(e) => update(e, undefined, j)}
-                            onPointerUp={(e) => update(e, undefined, j, true)}
-                            onPointerCancel={cancel}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                go(a.start)
-                                cue(j)
-                              }
-                            }}
-                          >
-                            <i data-edge="in" title="Caption start" />
-                            <span>{a.text}</span>
-                            <i data-edge="out" title="Caption end" />
-                          </div>
-                        )
-                      })}
-                  </div>
-                </div>
-              )
-            })}
+            {rows}
             <div className="time-overlay">
               {from > 0 && <div className="range-shade" style={{ left: 0, width: percent(from) }} />}
               {to < count && <div className="range-shade" style={{ right: 0, width: percent(count - to) }} />}

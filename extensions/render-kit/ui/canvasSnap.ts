@@ -27,27 +27,26 @@ export function snapCanvas(
   bypass = false,
   excludedIds: string[] = [],
 ) {
-  const others = p.clips.filter(
-    (c) =>
-      c.id !== clip.id &&
-      !excludedIds.includes(c.id) &&
-      c.kind !== 'audio' &&
-      !c.hidden &&
-      frame >= c.start &&
-      frame < c.start + c.frames,
-  )
-  const horizontal = snapAxis(
-    x,
-    width,
-    others.map((c) => layer(c, frame).x),
-    bypass,
-  )
-  const vertical = snapAxis(
-    y,
-    height,
-    others.map((c) => layer(c, frame).y),
-    bypass,
-  )
+  const xs: number[] = []
+  const ys: number[] = []
+  if (!bypass) {
+    const exclude = new Set([clip.id, ...excludedIds])
+    for (const c of p.clips) {
+      if (
+        exclude.has(c.id) ||
+        c.kind === 'audio' ||
+        c.hidden ||
+        frame < c.start ||
+        frame >= c.start + c.frames
+      )
+        continue
+      const pose = layer(c, frame)
+      xs.push(pose.x)
+      ys.push(pose.y)
+    }
+  }
+  const horizontal = snapAxis(x, width, xs, bypass)
+  const vertical = snapAxis(y, height, ys, bypass)
   return {
     x: horizontal.position,
     y: vertical.position,
@@ -57,21 +56,17 @@ export function snapCanvas(
 }
 
 export function previewMove(p: Plan, ids: string[], clip: Clip, frame: number, x: number, y: number) {
-  const active = ids.includes(clip.id) ? ids : [clip.id]
+  const active = new Set(ids.includes(clip.id) ? ids : [clip.id])
   const origin = layer(clip, frame)
   const dx = x - origin.x
   const dy = y - origin.y
   return p.clips
     .filter(
       (c) =>
-        active.includes(c.id) &&
-        c.kind !== 'audio' &&
-        !c.hidden &&
-        frame >= c.start &&
-        frame < c.start + c.frames,
+        active.has(c.id) && c.kind !== 'audio' && !c.hidden && frame >= c.start && frame < c.start + c.frames,
     )
     .map((c) => {
-      const pose = layer(c, frame)
+      const pose = c === clip ? origin : layer(c, frame)
       return {
         id: c.id,
         x: clamp(pose.x + dx),

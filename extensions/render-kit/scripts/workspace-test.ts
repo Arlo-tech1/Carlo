@@ -115,6 +115,26 @@ async function checkSound() {
       return Math.max(...samples)
     }
   })
+  // Hold one audio startup to exercise a second tap on a slow phone.
+  const unblock = await phone.evaluateHandle(() => {
+    const resume = AudioContext.prototype.resume
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    AudioContext.prototype.resume = function () {
+      AudioContext.prototype.resume = resume
+      return resume.call(this).then(() => gate)
+    }
+    return release
+  })
+  const initial = await phone.locator('.ruler').getAttribute('aria-valuenow')
+  await button(phone, 'Play').tap()
+  await button(phone, 'Pause').tap()
+  await unblock.evaluate((release) => release())
+  await button(phone, 'Play').waitFor()
+  assert.equal(await phone.locator('.ruler').getAttribute('aria-valuenow'), initial)
+
   for (const action of ['Play', 'Mute preview', 'Unmute preview', 'Pause', 'Play']) {
     await button(phone, action).tap()
     const audible = action === 'Play' || action === 'Unmute preview'
@@ -206,6 +226,98 @@ async function checkDrafts(phone: Page, project: Project) {
   assert.equal(await dimensions.getByLabel('Width (px)').inputValue(), '720')
   await dimensions.getByLabel('Close', { exact: true }).tap()
 }
+async function checkInteractivePreview() {
+  const id = 'playback-test'
+  const shape = {
+    kind: 'shape',
+    shape: 'rectangle',
+    w: 500,
+    h: 360,
+    start: 0,
+    frames: 360,
+    x: 0.5,
+    y: 0.5,
+    keys: [
+      { property: 'opacity', at: 0, value: 1 },
+      { property: 'opacity', at: 60, value: 0.8 },
+    ],
+  }
+  const plan = parsePlan({
+    schema: 'arlo.render/1',
+    name: 'Playback test',
+    width: 1920,
+    height: 1080,
+    rate: { num: 30, den: 1 },
+    clips: [
+      { ...shape, id: 'Back' },
+      { ...shape, id: 'Front' },
+    ],
+    captions: [
+      { text: 'One', start: 0, end: 45 },
+      { text: 'Two', start: 45, end: 150 },
+    ],
+    beatMarkers: Array.from({ length: 60 }, (_, i) => i * 6),
+  })
+  rows.set(id, { id, name: plan.name, plan, updated_at: new Date().toISOString() })
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  await login(page)
+  const before = writes
+  await page.locator('.ch-draft').filter({ hasText: plan.name }).tap()
+  const canvas = page.locator('canvas[aria-label="Live composition"]')
+  await canvas.waitFor()
+  assert.equal(await canvas.getAttribute('width'), '1200')
+  await button(page, 'Play').tap()
+  await page.waitForFunction(
+    () => document.querySelector<HTMLCanvasElement>('.ar-picture canvas')!.width < 1200,
+  )
+  await page.waitForFunction(
+    () => Number(document.querySelector('.ruler')!.getAttribute('aria-valuenow')) > 46,
+  )
+  await button(page, 'Pause').tap()
+  await page.locator('canvas[aria-label="Live composition"][width="1200"]').waitFor()
+  assert.equal(writes, before, 'Changing playback resolution must not edit the project')
+  const box = (await canvas.boundingBox())!
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + box.width * 0.2, y, { steps: 6 })
+  await page.mouse.up()
+  await page.locator('[aria-label="Front keyframes"]').waitFor()
+  assert.equal(
+    await page.locator('.timeline-keyframes').count(),
+    1,
+    'Mobile only builds the selected keyframes',
+  )
+  for (const [at, text] of [
+    [0, 'One'],
+    [60, 'Two'],
+  ] as const) {
+    await page.locator('[data-keyframe-at="' + at + '"]').tap()
+    await page.locator('.ruler[aria-valuenow="' + at + '"]').waitFor()
+    assert.equal(await page.locator('.cue-live').textContent(), text)
+    assert.equal(
+      await page.locator('.timeline-key[aria-current="time"]').getAttribute('data-keyframe-at'),
+      String(at),
+    )
+  }
+  await button(page, 'Next frame').tap()
+  await page.locator('.ruler[aria-valuenow="61"]').waitFor()
+  assert.equal(await page.locator('.timeline-key[aria-current="time"]').count(), 0)
+  await button(page, 'Home').tap()
+  await page.locator('.ch-draft').first().waitFor()
+  const saved = rows.get(id)!.plan
+  assert.equal(saved.clips[0].x, 0.5)
+  assert.ok(Math.abs(saved.clips[1].x - 0.7) < 0.01, 'The last drag position must be saved on the top layer')
+  assert.equal(saved.width, 1920)
+  assert.equal(saved.height, 1080)
+  await page.close()
+}
+
 async function checkEditing() {
   const id = 'batch-actions'
   const plan = parsePlan({
@@ -388,6 +500,7 @@ try {
   await phone.waitForSelector('.library[aria-label="Media library"]')
   await checkSound()
   await checkEditing()
+  await checkInteractivePreview()
   assert.deepEqual(errors, [])
   console.log('Workspace, phone handoff, audio preview, export and 6 responsive header sizes passed.')
 } finally {

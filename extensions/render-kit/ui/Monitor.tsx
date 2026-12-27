@@ -1,3 +1,4 @@
+import { useFramePreview } from './useFramePreview.ts'
 import { Guides } from './Guides.tsx'
 import { flushSync } from 'react-dom'
 import { compositionEditorPlan } from './compositions.ts'
@@ -10,7 +11,7 @@ import { MotionPath, MotionTrace } from './MotionPath.tsx'
 import { isMotionLayer, motionPointKeys } from './motionPath.ts'
 import type { MotionPoint } from './motionPath.ts'
 import type { Director } from './director.ts'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent, ReactNode } from 'react'
 import { selectedSet } from './cut.ts'
 import {
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react'
 import { IconButton } from './Controls.tsx'
 import { clock } from '../src/subtitles.ts'
-import { duration, seconds, layer } from '../src/plan.ts'
+import { clamp, duration, seconds, layer } from '../src/plan.ts'
 import { positionClip } from './timeline.ts'
 import { previewMove, snapCanvas } from './canvasSnap.ts'
 import type { Plan, Clip, Key } from '../src/plan.ts'
@@ -125,6 +126,7 @@ export function Monitor({
 
   const [snapGuides, showSnapGuides] = useState<{ x?: number; y?: number }>()
   const area = useRef<HTMLDivElement>(null)
+  const dragPaint = useFramePreview()
   const pending = useRef<
     | {
         pointer: number
@@ -152,7 +154,7 @@ export function Monitor({
       picker.current?.querySelector<HTMLButtonElement>('li button')?.focus({ preventScroll: true })
   }, [layerPicker])
   const overlapping = overlap?.frame === frame && overlap.plan === p ? overlap.ids : []
-  const count = duration(p)
+  const count = useMemo(() => duration(p), [p])
   const renderPlan = useMemo(
     () => (openComposition ? compositionEditorPlan(p, openComposition) : p),
     [p, openComposition],
@@ -160,7 +162,11 @@ export function Monitor({
   const [viewTools, showViewTools] = useState(false)
   useEffect(() => showViewTools(false), [selected])
   const [draftQuality, setDraftQuality] = useState(() => preferences.includes('Lightweight preview'))
-  const previewScale = Math.min(1, (draftQuality ? 600 : 1200) / Math.max(p.width, p.height))
+  // During playback render at up to twice the displayed size. Pausing for
+  // detail work restores the full monitor. Export uses a separate canvas.
+  const [playbackLimit, setPlaybackLimit] = useState(1200)
+  const previewLimit = draftQuality ? 600 : playing && !busy ? playbackLimit : 1200
+  const previewScale = Math.min(1, previewLimit / Math.max(p.width, p.height))
   const [before, compare] = useState(false)
   useEffect(() => {
     if (director) {
@@ -223,6 +229,16 @@ export function Monitor({
   useEffect(() => onPlay(playing), [playing, onPlay])
   const dirty = movie && movie.source !== p
   const screen = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = screen.current
+    if (!canvas || p.design) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width && height) setPlaybackLimit(clamp(Math.ceil(Math.max(width, height) * 2), 600, 1200))
+    })
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [director, p.design])
   const current = useRef(frame)
   current.current = frame
   useEffect(() => {
@@ -230,6 +246,7 @@ export function Monitor({
       if (e.key !== 'Escape' || !pending.current) return
       e.preventDefault()
       e.stopPropagation()
+      dragPaint.cancel()
       pending.current = undefined
       previewPosition(undefined)
       showSnapGuides(undefined)
@@ -237,7 +254,7 @@ export function Monitor({
     }
     window.addEventListener('keydown', cancel, true)
     return () => window.removeEventListener('keydown', cancel, true)
-  }, [director])
+  }, [director, dragPaint])
   useEffect(() => {
     if (!director) return
     director.canvas = screen.current!
@@ -247,8 +264,13 @@ export function Monitor({
     director.onDraw = () => director.frame(current.current)
     void director.setPlan(renderPlan, current.current)
   }, [director, renderPlan, update])
-  useEffect(() => {
-    if (director && !director.playing && !busy) director.frame(frame)
+  // Resizing the canvas clears it. Repaint before the next browser paint,
+  // including when the playhead is on the last frame.
+  const lastScale = useRef(previewScale)
+  useLayoutEffect(() => {
+    const resized = lastScale.current !== previewScale
+    lastScale.current = previewScale
+    if (director && !busy && (!director.playing || resized)) director.frame(frame)
   }, [director, frame, playing, busy, previewScale])
   useEffect(() => {
     director?.mute(muted)
@@ -372,15 +394,21 @@ export function Monitor({
       return
     if (!drag.moved && !selectedIds?.includes(drag.clip.id)) select?.(drag.clip.id, false)
     drag.moved = true
-    const { x, y, guideX, guideY } = dragPosition(event, drag)
-    showSnapGuides({ x: guideX, y: guideY })
-    previewPosition({ id: drag.clip.id, x, y })
-    director.frame(frame, director.canvas, previewMove(p, drag.members, drag.clip, frame, x, y))
+    // Touch and pen events can arrive several times per display refresh.
+    // Commit uses pointerup's exact position even if it beats the next paint.
+    dragPaint.schedule(() => {
+      if (pending.current !== drag || director.playing) return
+      const { x, y, guideX, guideY } = dragPosition(event, drag)
+      showSnapGuides({ x: guideX, y: guideY })
+      previewPosition({ id: drag.clip.id, x, y })
+      director.frame(frame, director.canvas, previewMove(p, drag.members, drag.clip, frame, x, y))
+    })
     event.stopPropagation()
   }
   function finishMove(event: PointerEvent<HTMLDivElement>) {
     const drag = pending.current
     if (!drag || drag.pointer !== event.pointerId) return
+    dragPaint.cancel()
     pending.current = undefined
     previewPosition(undefined)
     showSnapGuides(undefined)

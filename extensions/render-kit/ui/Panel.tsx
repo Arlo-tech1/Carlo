@@ -46,7 +46,7 @@ import { Director } from './director.ts'
 import { ImportMedia } from './ImportMedia.tsx'
 import { extract } from './audioTools.ts'
 import { changeLayer, blankCanvas } from '../src/edits.ts'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   House,
   Keyboard,
@@ -135,18 +135,21 @@ export function Panel({
 }) {
   const [director] = useState(() => (browserBuild ? new Director() : undefined))
   const cancel = useRef<AbortController | null>(null)
-  const formats: Settings['format'][] = browserBuild
-    ? (['mp4', 'webm', 'png'] as const).filter(
-        (f) =>
-          f === 'png' ||
-          (typeof HTMLCanvasElement.prototype.captureStream === 'function' &&
-            typeof MediaRecorder !== 'undefined' &&
-            MediaRecorder.isTypeSupported('video/' + f)),
-      )
-    : ['mp4', 'mov', 'webm', 'png']
+  const formats = useMemo<Settings['format'][]>(
+    () =>
+      browserBuild
+        ? (['mp4', 'webm', 'png'] as const).filter(
+            (f) =>
+              f === 'png' ||
+              (typeof HTMLCanvasElement.prototype.captureStream === 'function' &&
+                typeof MediaRecorder !== 'undefined' &&
+                MediaRecorder.isTypeSupported('video/' + f)),
+          )
+        : ['mp4', 'mov', 'webm', 'png'],
+    [],
+  )
 
   const [p, setPlan] = useState(initial)
-  const previews = usePreviews(p)
   const [playing, setPlaying] = useState(false)
   const [assistant, ask] = useState(false)
   const [mediaVisible, showMedia] = useState(
@@ -311,7 +314,7 @@ export function Panel({
   }
   const [extra, multi] = useState<string[]>([])
   const [multiMode, multiple] = useState(false)
-  const picked = selectedSet(p, selected, extra)
+  const picked = useMemo(() => selectedSet(p, selected, extra), [p, selected, extra])
   function changeGroup(op: 'group' | 'ungroup' | 'lock' | 'unlock') {
     const group = crypto.randomUUID()
     const clips = p.clips.map((c) =>
@@ -332,7 +335,7 @@ export function Panel({
     if (selected && !p.clips.some((c) => c.id === selected)) select('')
     if (openComposition && !p.clips.some((c) => c.scene === openComposition)) setOpenComposition(undefined)
   }, [selected, p, openComposition])
-  const count = duration(p)
+  const count = useMemo(() => duration(p), [p])
   const [frame, update] = useState(
     p.design || p.motionGraphics || preferences.includes('Start at zero')
       ? 0
@@ -355,6 +358,7 @@ export function Panel({
     showBatchResults([])
   }
   const [active, working] = useState<'preview' | 'export' | null>(null)
+  const previews = usePreviews(p, playing || !!active)
   const [extracting, setExtracting] = useState('')
   const [replacing, setReplacing] = useState(false)
   const replacement = useRef(false)
@@ -478,13 +482,18 @@ export function Panel({
     return () => window.removeEventListener('beforeunload', warn)
   }, [saved])
   const pending = useRef(Promise.resolve())
+  const saveVersion = useRef(0)
   const latest = useRef(p)
   latest.current = p
   function persist(plan: Plan, manual: boolean) {
     const valid = parsePlan(plan)
+    const version = ++saveVersion.current
     pending.current = pending.current
       .then(async () => {
         if (director && projectId) {
+          // During a slow upload a slider or text edit can enqueue many
+          // drafts. Keep manual saves and the latest validated autosave.
+          if (!manual && version !== saveVersion.current) return
           const uploaded = await saveDraft(projectId, valid, {
             progress: (file, total) =>
               showUpload('Uploading file ' + file + ' of ' + total + ' · Keep Carlo open'),
@@ -1825,6 +1834,7 @@ export function Panel({
           />
         )}
         <Library
+          visible={mediaVisible}
           page={addTool}
           shape={(shape, outlineOnly) => {
             const id = unique(p, shape)
@@ -2308,7 +2318,7 @@ export function Panel({
                     )}
                   </section>
                 )}
-                {selected && (
+                {inspectorVisible && selected && (
                   <Layers
                     arrange={canvasAction}
                     tool={editTask}

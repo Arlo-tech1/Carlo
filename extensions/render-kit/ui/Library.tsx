@@ -27,6 +27,7 @@ const previewsById = new Map(templates.map((item) => [item.id, designPlan(item.i
 const styles = ['none', 'rise', 'typewriter', 'tracking', 'pop', 'fade', 'slide'] as const
 const names = ['Plain text', 'Rise up', 'Typewriter', 'Wide tracking', 'Pop in', 'Soft fade', 'Slide in']
 export function Library({
+  visible,
   plan,
   previews,
   selected,
@@ -40,6 +41,7 @@ export function Library({
   shape,
   template,
 }: {
+  visible: boolean
   page: AddTool
   shape: (kind: NonNullable<Clip['shape']>, frame?: boolean) => void
   template?: (id: string) => void
@@ -60,12 +62,14 @@ export function Library({
   const search = (value: string) => setQueries((old) => ({ ...old, [page]: value }))
   const seen = new Set<string>()
   const current = plan.clips.find((c) => c.id === selected)
-  const items = plan.clips.filter((c) => {
-    const source = c.kind + '/' + c.src
-    if (!c.src || seen.has(source) || (page === 'Audio' && c.kind !== 'audio')) return false
-    seen.add(source)
-    return c.id.toLowerCase().includes(query.toLowerCase())
-  })
+  const items = !visible
+    ? []
+    : plan.clips.filter((c) => {
+        const source = c.kind + '/' + c.src
+        if (!c.src || seen.has(source) || (page === 'Audio' && c.kind !== 'audio')) return false
+        seen.add(source)
+        return c.id.toLowerCase().includes(query.toLowerCase())
+      })
   return (
     <div className="library" aria-label={page + ' library'}>
       <div className="task-heading">
@@ -101,7 +105,7 @@ export function Library({
         />
       )}
       <div className="lib-scroll">
-        {page === 'Templates' ? (
+        {!visible ? null : page === 'Templates' ? (
           <>
             <p>Start a separate project from a design template.</p>
             <div className="template-list">

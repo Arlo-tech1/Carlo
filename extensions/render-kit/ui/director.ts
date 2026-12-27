@@ -60,12 +60,14 @@ export class Director {
   private ctx?: AudioContext
   private master?: GainNode
   private route?: MediaStreamAudioDestinationNode
+  private probe?: HTMLCanvasElement
   private pool = new Map<string, Entry>()
   private live = new Set<HTMLMediaElement>()
   private buffers = new Map<string, AudioBuffer | null>()
   private voices = new Map<HTMLMediaElement, AudioBufferSourceNode>()
   private playback = 0
   private recordingError?: (error: Error) => void
+  private starting = false
   private active = false
   private schedule = 0
   private revision = 0
@@ -78,10 +80,10 @@ export class Director {
   onFrame: (n: number) => void = () => {}
   onState: (v: boolean) => void = () => {}
   onError: (v: string) => void = () => {}
-  onDraw: () => void = () => {}
+  onDraw: (n?: number) => void = (n = 0) => this.frame(n)
   canvas?: HTMLCanvasElement
   get playing() {
-    return this.active
+    return this.starting || this.active
   }
   aspect(id: string) {
     const m = this.pool.get(id)?.media
@@ -92,14 +94,22 @@ export class Director {
   hitTests(n: number, x: number, y: number) {
     if (!this.plan || !this.evaluate) return []
     const p = this.plan
-    const sample = document.createElement('canvas')
+    const sample = (this.probe ??= document.createElement('canvas'))
     const ratio = Math.min(1, 640 / Math.max(p.width, p.height))
-    sample.width = Math.max(1, Math.round(p.width * ratio))
-    sample.height = Math.max(1, Math.round(p.height * ratio))
+    const width = Math.max(1, Math.round(p.width * ratio))
+    const height = Math.max(1, Math.round(p.height * ratio))
+    if (sample.width !== width) sample.width = width
+    if (sample.height !== height) sample.height = height
     const ctx = sample.getContext('2d', { willReadFrequently: true })!
     const px = Math.floor(x * sample.width),
       py = Math.floor(y * sample.height)
     if (px < 0 || py < 0 || px >= sample.width || py >= sample.height) return []
+    // Keep the full composition transform for masks, but only rasterize the
+    // pixels which can contribute to this pointer's hit test.
+    const sx = Math.max(0, px - 2),
+      sy = Math.max(0, py - 2),
+      sw = Math.min(5, width - sx),
+      sh = Math.min(5, height - sy)
     const hits: string[] = []
     for (const l of this.evaluate(n).layers.toReversed()) {
       const c = l.clip
@@ -112,19 +122,16 @@ export class Director {
         (!source || ('complete' in source ? !source.complete : source.readyState < 2))
       )
         continue
-      ctx.clearRect(0, 0, sample.width, sample.height)
+      ctx.clearRect(sx, sy, sw, sh)
       ctx.save()
+      ctx.beginPath()
+      ctx.rect(sx, sy, sw, sh)
+      ctx.clip()
+      ctx.beginPath()
       ctx.scale(sample.width / p.width, sample.height / p.height)
       draw(ctx, { ...l, clip: { ...c, blend: 'source-over' } }, p, source)
       ctx.restore()
-      const sx = Math.max(0, px - 2),
-        sy = Math.max(0, py - 2)
-      const pixels = ctx.getImageData(
-        sx,
-        sy,
-        Math.min(5, sample.width - sx),
-        Math.min(5, sample.height - sy),
-      ).data
+      const pixels = ctx.getImageData(sx, sy, sw, sh).data
       for (let i = 3; i < pixels.length; i += 4)
         if (pixels[i] > 24) {
           hits.push(c.id)
@@ -147,13 +154,14 @@ export class Director {
   private async prepare(p: Plan, n: number) {
     this.pause()
     const revision = ++this.revision
-    const sources = new Set(p.clips.map((clip) => clip.src))
+    const byId = new Map(p.clips.map((clip) => [clip.id, clip.src]))
+    const sources = new Set(byId.values())
     for (const src of this.buffers.keys()) if (!sources.has(src)) this.buffers.delete(src)
     this.plan = p
     this.evaluate = evaluator(p)
     this.onError('')
     for (const [id, entry] of this.pool) {
-      if (!p.clips.some((c) => c.id === id && c.src === entry.src)) {
+      if (byId.get(id) !== entry.src) {
         this.release(entry)
         this.pool.delete(id)
       }
@@ -194,8 +202,7 @@ export class Director {
         }),
       ])
       if (!this.obsolete && revision === this.revision) {
-        this.frame(n)
-        this.onDraw()
+        this.onDraw(n)
       }
     } catch (e) {
       if (revision === this.revision) {
@@ -220,6 +227,7 @@ export class Director {
     this.pause()
     for (const v of this.pool.values()) this.release(v)
     this.pool.clear()
+    this.probe = undefined
     this.buffers.clear()
     void this.ctx?.close()
   }
@@ -346,7 +354,10 @@ export class Director {
       this.voices.set(m, voice)
     }
     if (m instanceof HTMLAudioElement && (buffer || c.mute)) return
-    if (Math.abs(m.currentTime - t) > (this.active && this.live.has(m) ? 0.12 : 0.001)) m.currentTime = t
+    // Let a decoder finish its in-flight correction. Restarting the seek on
+    // every tick can leave a slow device permanently waiting for a frame.
+    const running = this.active && this.live.has(m)
+    if ((!running || !m.seeking) && Math.abs(m.currentTime - t) > (running ? 0.12 : 0.001)) m.currentTime = t
     if (starting) {
       const playback = this.playback
       m.muted = c.mute || !!buffer
@@ -428,6 +439,7 @@ export class Director {
     cancelAnimationFrame(this.schedule)
     for (const m of this.live) this.stopMedia(m)
     this.live.clear()
+    this.starting = false
     this.active = false
     this.onState(false)
   }
@@ -442,11 +454,21 @@ export class Director {
     if (!this.plan) return
     const fps = this.plan.rate.num / this.plan.rate.den
     const playback = this.playback
-    await this.sound()
+    // Stop background previews and let the user cancel while audio is
+    // preparing. Only start the playback clock once the mix is ready.
+    this.starting = true
+    this.onState(true)
+    try {
+      await this.sound()
+    } catch (error) {
+      if (playback !== this.playback || this.obsolete) return
+      this.pause()
+      throw error
+    }
     if (playback !== this.playback || this.obsolete) return
+    this.starting = false
     this.onError('')
     this.active = true
-    this.onState(true)
     const ctx = this.ctx!
     const started = ctx.currentTime
     let previous = -1

@@ -1,3 +1,4 @@
+import { useFramePreview } from './useFramePreview.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PointerEvent } from 'react'
@@ -35,6 +36,7 @@ export function TitleMove({
   showHandles = true,
   editRequest = 0,
 }: Props) {
+  const paint = useFramePreview()
   const drag = useRef<Drag | undefined>(undefined)
   const [offset, move] = useState<Pose>()
   const [guides, guide] = useState<{ x?: number; y?: number }>()
@@ -56,6 +58,7 @@ export function TitleMove({
       if (e.key !== 'Escape' || !drag.current) return
       e.preventDefault()
       e.stopPropagation()
+      paint.cancel()
       drag.current = undefined
       move(undefined)
       guide(undefined)
@@ -63,7 +66,7 @@ export function TitleMove({
     }
     window.addEventListener('keydown', cancel, true)
     return () => window.removeEventListener('keydown', cancel, true)
-  }, [director, frame])
+  }, [director, frame, paint])
   function start(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current) return
     const target = e.target as Element
@@ -150,19 +153,23 @@ export function TitleMove({
   }
   function update(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
-    const { next, guides } = point(e)
-    move(next)
-    guide(guides)
-    director.frame(
-      frame,
-      director.canvas,
-      drag.current?.mode === 'move'
-        ? previewMove(plan, selectedIds ?? [c.id], c, frame, next.x, next.y)
-        : { id: c.id, ...next },
-    )
+    paint.schedule(() => {
+      if (e.pointerId !== drag.current?.pointer || director.playing) return
+      const { next, guides } = point(e)
+      move(next)
+      guide(guides)
+      director.frame(
+        frame,
+        director.canvas,
+        drag.current?.mode === 'move'
+          ? previewMove(plan, selectedIds ?? [c.id], c, frame, next.x, next.y)
+          : { id: c.id, ...next },
+      )
+    })
   }
   function stop(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerId !== drag.current?.pointer) return
+    paint.cancel()
     const d = drag.current,
       { next } = point(e)
     drag.current = undefined

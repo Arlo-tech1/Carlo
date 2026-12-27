@@ -1,3 +1,4 @@
+import { useFramePreview } from './useFramePreview.ts'
 import { useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { channels, clamp, positionAt } from '../src/plan.ts'
@@ -49,6 +50,7 @@ export function MotionPath({
   error: (message: string) => void
 }) {
   const root = useRef<HTMLDivElement>(null)
+  const paint = useFramePreview()
   const gesture = useRef<Drag | null>(null)
   const skipClick = useRef(false)
   const [draft, showDraft] = useState<MotionPoint>()
@@ -85,6 +87,7 @@ export function MotionPath({
   }
   function cancel() {
     if (!gesture.current) return
+    paint.cancel()
     gesture.current = null
     showDraft(undefined)
     preview()
@@ -110,8 +113,10 @@ export function MotionPath({
       cancel()
       save(next)
     } else {
-      showDraft(next)
-      preview(next)
+      paint.schedule(() => {
+        showDraft(next)
+        preview(next)
+      })
     }
   }
 
